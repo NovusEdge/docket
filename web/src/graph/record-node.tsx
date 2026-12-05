@@ -1,8 +1,8 @@
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react'
 import { memo } from 'react'
-import { isRetired, type DocketRecord } from '@/lib/model'
+import { attentionMarks, isRetired, type DocketRecord } from '@/lib/model'
 import { cn } from '@/lib/utils'
-import { marksOf, shortDate, type DetailLevel } from './card-format'
+import { shortDate, type DetailLevel } from './card-format'
 import { CARD } from './elk-input'
 
 export type RecordNode = Node<{ record: DocketRecord; dim: boolean; selected: boolean; fresh: boolean; level: DetailLevel }, 'record'>
@@ -36,7 +36,7 @@ const onScreen = (px: number, max: number) => ({ fontSize: `min(calc(${px}px / v
 
 export const RecordNodeView = memo(function RecordNodeView({ data }: NodeProps<RecordNode>) {
   const r = data.record
-  const marks = marksOf(r)
+  const marks = attentionMarks(r)
   const tile = data.level === 'tile'
   const line = data.level === 'line'
   return (

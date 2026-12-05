@@ -17,14 +17,14 @@ export const LaneGutter = memo(function LaneGutter({ rows, lanes, centre, height
     const ys = rows.filter(r => branchOf(r) === b).map(r => centre.get(r.id)!)
     const y0 = ys[0]
     const y1 = ys[ys.length - 1]
-    // The ledger records no merges, so a branch rejoins main just after its last record.
+    // Rows run newest first: the branch forks from main below its oldest record and, the ledger recording no merges, rejoins just above its newest.
     const d = l === 0
       ? `M${x(0)} ${y0}V${y1}`
       : `M${x(0)} ${y0 - 22} C ${x(0)} ${y0 - 8}, ${x(l)} ${y0 - 14}, ${x(l)} ${y0} V${y1} C ${x(l)} ${y1 + 14}, ${x(0)} ${y1 + 8}, ${x(0)} ${y1 + 22}`
     paths.push(<path key={b} d={d} fill="none" stroke={laneColor(l)} strokeWidth={2} opacity={l === 0 ? 0.45 : 0.75} />)
   }
   return (
-    <svg className="pointer-events-none absolute left-0 top-0 z-[1]" width={gutterWidth(lanes)} height={height}>
+    <svg className="pointer-events-none absolute left-0 top-0" width={gutterWidth(lanes)} height={height}>
       {paths}
       {rows.map(r => {
         const l = lanes.lane.get(branchOf(r))!
