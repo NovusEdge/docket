@@ -7,10 +7,11 @@ session start. This asks before any tool edits a ledger file, and says
 which command does the job properly.
 
 Reads the PreToolUse payload on stdin and prints an "ask" decision when the
-call targets a ledger. For an edit of any other file it adds context naming
-the recorded decisions whose scope covers that file, once per session, and on
-the session's third distinct edited file with no feature open it says to start
-one. Every other call exits silently.
+call targets a ledger. For a Read or an edit of any other file it adds context
+naming the recorded decisions whose scope covers that file, each record once
+per session (once per subagent inside one), and on the session's third
+distinct edited file with no feature open it says to start one. Every other
+call exits silently.
 
 This catches routine edits, not a determined one. Eval, a script that writes
 the ledger, a variable holding the path or other indirection can still write
@@ -32,8 +33,10 @@ import json
 import os
 import re
 import sys
-import time
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from docket import hook_state  # noqa: E402  (stdlib-only module; the ledger code loads later, if at all)
 
 # migrate keeps the original at ledger.jsonl.schemaN, N the starting version,
 # so a fixed suffix list goes stale with every schema bump.
@@ -285,54 +288,10 @@ def targeted_path(payload: dict) -> str:
 
 
 FILE_TOOLS = ("Edit", "Write", "MultiEdit", "NotebookEdit")
-MAX_RECORDS = 8
+READ_TOOL = "Read"
+SHOWN = 5
 HEADLINE = 90
-SEEN_TTL = 7 * 24 * 3600
-WILDCARDS = "*?[]"
-
-
-def _session(payload: dict) -> str:
-    # Claude Code puts session_id in every hook payload. The environment names
-    # are the ones docket.env.session_id reads, for harnesses that do not;
-    # importing it would load the whole ledger module on every edit.
-    candidates = (payload.get("session_id"),) + tuple(
-        os.environ.get(var)
-        for var in ("CLAUDE_SESSION_ID", "CLAUDE_CODE_BRIDGE_SESSION_ID", "SESSION_ID")
-    )
-    for value in candidates:
-        if isinstance(value, str) and value:
-            return re.sub(r"[^\w.-]", "_", value)
-    return ""
-
-
-def _seen_file(session: str) -> Path:
-    # Per-user state, not the repository: the hook must not dirty a tree or need
-    # a gitignore entry, and the session's own id keys it so no cleanup is
-    # needed beyond ageing out old files.
-    base = os.environ.get("XDG_STATE_HOME") or str(Path.home() / ".local" / "state")
-    return Path(base) / "docket" / "hook-seen" / session
-
-
-def _was_seen(path: Path, rel: str) -> bool:
-    try:
-        return rel in path.read_text(encoding="utf-8").splitlines()
-    except OSError:
-        return False
-
-
-def _mark_seen(path: Path, rel: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fresh = not path.exists()
-    with path.open("a", encoding="utf-8") as handle:
-        handle.write(rel + "\n")
-    if fresh:
-        cutoff = time.time() - SEEN_TTL
-        for old in path.parent.iterdir():
-            try:
-                if old.stat().st_mtime < cutoff:
-                    old.unlink()
-            except OSError:
-                pass
+CHOICE = 200
 
 
 def _project_root(start: Path) -> Path:
@@ -360,31 +319,9 @@ def _ancestors(rel: str) -> list[str]:
     return ["/".join(parts[:n]) for n in range(2, len(parts))]
 
 
-def _covers(scope: str, rel: str) -> bool:
-    """An exact file scope, or a directory scope at least two levels deep.
-
-    `docs/**` or `hooks/` governs a whole top-level tree, so it would attach to
-    nearly every edit there and drown the records that name the file.
-    """
-    scope = scope.strip().replace("\\", "/").casefold()
-    while scope.startswith("./"):
-        scope = scope[2:]
-    if scope == rel:
-        return True
-    if scope.endswith("/**"):
-        base = scope[:-3]
-    elif scope.endswith("/"):
-        base = scope.rstrip("/")
-    else:
-        return False
-    if "/" not in base or any(mark in base for mark in WILDCARDS):
-        return False
-    return rel.startswith(base + "/")
-
-
-def _clip(text: str) -> str:
+def _clip(text: str, limit: int = HEADLINE) -> str:
     text = " ".join(str(text).split())
-    return text if len(text) <= HEADLINE else text[: HEADLINE - 3] + "..."
+    return text if len(text) <= limit else text[: limit - 3] + "..."
 
 
 def _edit_target(payload: dict) -> tuple[str, Path, Path, str] | None:
@@ -403,52 +340,66 @@ def _edit_target(payload: dict) -> tuple[str, Path, Path, str] | None:
     return value, cwd, root, rel
 
 
+def _exact(entry: dict, rel: str) -> bool:
+    return any(hook_state.normal(s).casefold() == rel for s in entry.get("scope") or [])
+
+
 def governing_context(payload: dict) -> str:
-    edit = _edit_target(payload)
-    if not edit:
+    target = _edit_target(payload)
+    if not target:
         return ""
-    value, cwd, root, rel = edit
-
-    session = _session(payload)
-    seen = _seen_file(session) if session else None
-    if seen and _was_seen(seen, rel):
-        return ""
-
+    value, cwd, root, rel = target
     ledger = _ledger_file(cwd, root)
+    try:
+        stamp = hook_state.ledger_stamp(ledger)
+    except OSError:
+        return ""
+    key = hook_state.session_key(payload)
+    state = hook_state.shown_file(key) if key else None
+    shown, finished = hook_state.read_state(state) if state else (set(), {})
+    # A repeat Read of a file whose records were all shown, with the ledger
+    # unchanged since, stops here and never reads or imports anything.
+    if finished.get(rel) == stamp:
+        return ""
     try:
         text = ledger.read_text(encoding="utf-8").casefold()
     except OSError:
         return ""
     # A record can only cover this file if the ledger names the file or one of
     # its directories somewhere, and a correction that changes a scope names it
-    # too. Most edits stop here and never pay for the docket import.
+    # too. Most calls stop here and never pay for the docket import.
     if not any(needle in text for needle in (rel, *_ancestors(rel))):
         return ""
 
-    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
     from docket import ledger as store
 
     with contextlib.redirect_stderr(io.StringIO()):
         entries = store.project(store.read(ledger, lock=False), validated=True)
     hits = [
         e
-        for e in entries
-        if not e.get("retired_by") and any(_covers(s, rel) for s in e.get("scope") or [])
+        for e in reversed(entries)
+        if not e.get("retired_by") and any(hook_state.covers(s, rel) for s in e.get("scope") or [])
     ]
-    if not hits:
+    # Stable sort: newest first within each group, exact-file scopes first.
+    fresh = [e for e in sorted(hits, key=lambda e: not _exact(e, rel)) if e["id"] not in shown]
+    printed = fresh[:SHOWN]
+    if state:
+        created = not state.exists()
+        if printed:
+            hook_state.mark_shown(state, [e["id"] for e in printed], rel)
+        if len(fresh) <= SHOWN:
+            hook_state.mark_file_done(state, rel, stamp)
+        if created:
+            hook_state.sweep()
+    if not printed:
         return ""
-
-    if seen:
-        _mark_seen(seen, rel)
-    lines = [
-        f"Recorded decisions govern {value}; read one with `docket show ID`:",
-        *(
-            f"{e['id']} {e['kind']} {e.get('state', '')}: {_clip(e.get('text', ''))}"
-            for e in hits[:MAX_RECORDS]
-        ),
-    ]
-    if len(hits) > MAX_RECORDS:
-        lines.append(f"+{len(hits) - MAX_RECORDS} more")
+    lines = [f"Recorded decisions govern {value}; read one with `docket show ID`:"]
+    for e in printed:
+        lines.append(f"{e['id']} {e['kind']} {e.get('state', '')}: {_clip(e.get('text', ''))}")
+        if e["kind"] == "decision" and e.get("choice"):
+            lines.append(f"  choice: {_clip(e['choice'], CHOICE)}")
+    if len(fresh) > SHOWN:
+        lines.append(f"+{len(fresh) - SHOWN} more: docket context --file {value}")
     return "\n".join(lines)
 
 
@@ -459,11 +410,16 @@ NUDGED = ":nudged"
 def _open_feature(store: Path) -> bool:
     if not store.exists():
         return False
-    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
     from docket import feature_project, features
 
     current = feature_project.project(features.read(store, lock=False))
     return any(f["state"] not in features.TERMINAL_STATES for f in current)
+
+
+def _append_line(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as handle:
+        handle.write(text + "\n")
 
 
 def feature_nudge(payload: dict) -> str:
@@ -474,14 +430,14 @@ def feature_nudge(payload: dict) -> str:
     reaches work as it becomes multi-file. Without a session id there is
     nothing to count against, so it stays quiet.
     """
-    session = _session(payload)
+    session = hook_state.session_key(payload)
     edit = _edit_target(payload)
     if not session or not edit:
         return ""
     _, cwd, root, rel = edit
     if rel.startswith(".docket/"):
         return ""
-    edits = _seen_file(session).parent / f"{session}.edits"
+    edits = hook_state.edits_file(session)
     try:
         files = edits.read_text(encoding="utf-8").splitlines()
     except OSError:
@@ -489,12 +445,12 @@ def feature_nudge(payload: dict) -> str:
     if NUDGED in files or rel in files:
         return ""
     files.append(rel)
-    _mark_seen(edits, rel)
+    _append_line(edits, rel)
     if len(files) < NUDGE_AT:
         return ""
     # Marked before the store is read, so the docket import runs at most once
     # per session, whatever the store says.
-    _mark_seen(edits, NUDGED)
+    _append_line(edits, NUDGED)
     ledger = _ledger_file(cwd, root)
     if not ledger.exists() or _open_feature(ledger.parent / "features.jsonl"):
         return ""
@@ -543,10 +499,16 @@ def main() -> int:
             ),
             "additionalContext": LEDGER_GUIDANCE,
         }
-    elif payload.get("tool_name") in FILE_TOOLS:
-        # Fails open: a docket error must never cost an edit.
+    elif payload.get("tool_name") in (*FILE_TOOLS, READ_TOOL):
+        # Fails open: a docket error must never cost an edit or a read. A Read
+        # never counts toward the feature nudge's edited files.
+        builders = (
+            (governing_context,)
+            if payload["tool_name"] == READ_TOOL
+            else (governing_context, feature_nudge)
+        )
         parts = []
-        for build in (governing_context, feature_nudge):
+        for build in builders:
             try:
                 parts.append(build(payload))
             except Exception:

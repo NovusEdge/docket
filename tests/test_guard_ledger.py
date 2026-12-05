@@ -261,10 +261,12 @@ class GoverningRecordTests(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         return json.loads(done.stdout)["id"]
 
-    def run_hook(self, path, tool="Edit", env=None, session=None):
+    def run_hook(self, path, tool="Edit", env=None, session=None, agent=None):
         body = {"tool_name": tool, "tool_input": {"file_path": path}, "cwd": str(self.project)}
         if session:
             body["session_id"] = session
+        if agent:
+            body["agent_id"] = agent
         payload = json.dumps(body)
         done = subprocess.run(
             [sys.executable, str(GUARD)],
@@ -275,6 +277,62 @@ class GoverningRecordTests(unittest.TestCase):
         )
         self.assertEqual(done.returncode, 0, done.stderr)
         return json.loads(done.stdout)["hookSpecificOutput"] if done.stdout.strip() else None
+
+    def test_a_read_surfaces_the_records_and_the_choice(self):
+        ident = self.record("Cache entries live in redis", "src/cache.py",
+                            extra=("--choice", "Redis with a one hour TTL"))
+        context = self.run_hook("src/cache.py", tool="Read")["additionalContext"]
+        self.assertIn(f"{ident} decision adopted", context)
+        self.assertIn("choice: Redis with a one hour TTL", context)
+
+    def test_a_record_shown_on_read_is_not_repeated_on_edit(self):
+        self.record("Cache entries live in redis", "src/cache.py")
+        self.assertIsNotNone(self.run_hook("src/cache.py", tool="Read"))
+        self.assertIsNone(self.run_hook("src/cache.py", tool="Edit"))
+
+    def test_a_record_shown_for_one_file_is_not_repeated_for_another(self):
+        self.record("Web modules share one router", "docket/web/**")
+        self.assertIsNotNone(self.run_hook("docket/web/a.py", tool="Read"))
+        self.assertIsNone(self.run_hook("docket/web/b.py", tool="Read"))
+
+    def test_five_records_then_the_rest_on_the_next_read(self):
+        for n in range(7):
+            self.record(f"Rule number {n} applies here", "src/cache.py")
+        first = self.run_hook("src/cache.py", tool="Read")["additionalContext"]
+        self.assertIn("+2 more: docket context --file src/cache.py", first)
+        second = self.run_hook("src/cache.py", tool="Read")["additionalContext"]
+        self.assertEqual(second.count("Rule number"), 2)
+        self.assertIsNone(self.run_hook("src/cache.py", tool="Read"))
+
+    def test_exact_file_records_come_before_directory_records(self):
+        directory = self.record("Web modules share one router", "docket/web/**")
+        exact = self.record("This module owns the routes", "docket/web/routes.py")
+        context = self.run_hook("docket/web/routes.py", tool="Read")["additionalContext"]
+        self.assertLess(context.index(exact), context.index(directory))
+
+    def test_a_new_record_reaches_a_file_already_finished(self):
+        self.record("Cache entries live in redis", "src/cache.py")
+        self.run_hook("src/cache.py", tool="Read")
+        later = self.record("Cache keys carry a version", "src/cache.py")
+        context = self.run_hook("src/cache.py", tool="Read")["additionalContext"]
+        self.assertIn(later, context)
+
+    def test_a_subagent_gets_records_its_parent_saw(self):
+        self.record("Cache entries live in redis", "src/cache.py")
+        self.assertIsNotNone(self.run_hook("src/cache.py", tool="Read", session="s1"))
+        self.assertIsNotNone(self.run_hook("src/cache.py", tool="Read", session="s1", agent="a1"))
+        self.assertIsNone(self.run_hook("src/cache.py", tool="Read", session="s1", agent="a1"))
+
+    def test_a_read_never_counts_toward_the_feature_nudge(self):
+        for name in ("a/one.py", "a/two.py", "b/three.py"):
+            out = self.run_hook(name, tool="Read")
+            self.assertTrue(out is None or "feature start" not in out["additionalContext"])
+
+    def test_a_finished_file_is_marked_with_the_ledger_state(self):
+        self.record("Cache entries live in redis", "src/cache.py")
+        self.run_hook("src/cache.py", tool="Read")
+        shown = next((self.state / "docket" / "hook-shown").glob("sess-1"))
+        self.assertIn("@\tsrc/cache.py\t", shown.read_text())
 
     def test_an_exact_scope_surfaces_without_deciding_permission(self):
         ident = self.record("Cache entries live in redis", "src/cache.py")
@@ -321,7 +379,7 @@ class GoverningRecordTests(unittest.TestCase):
         for n in range(11):
             self.record(f"Rule number {n} applies here", "src/cache.py")
         context = self.run_hook("src/cache.py")["additionalContext"]
-        self.assertLessEqual(len(context.splitlines()), 10)
+        self.assertLessEqual(len([l for l in context.splitlines() if " decision " in l]), 5)
         self.assertIn("more", context)
 
     def test_a_long_headline_is_clipped(self):
