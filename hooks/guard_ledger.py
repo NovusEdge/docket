@@ -36,7 +36,9 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from docket import hook_state  # noqa: E402  (stdlib-only module; the ledger code loads later, if at all)
+from docket import (
+    hook_state,  # noqa: E402  (stdlib-only module; the ledger code loads later, if at all)
+)
 
 # migrate keeps the original at ledger.jsonl.schemaN, N the starting version,
 # so a fixed suffix list goes stale with every schema bump.

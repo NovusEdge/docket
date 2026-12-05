@@ -204,9 +204,11 @@ def build_context(
         )
         + "\n\n"
     )
-    short = f"# docket: {_clip_metadata(ledger or 'ledger', 60)} | revision: {revision}\n" + (
-        f"{read_time_line}\n" if read_time_line else ""
-    ) + "\n"
+    short = (
+        f"# docket: {_clip_metadata(ledger or 'ledger', 60)} | revision: {revision}\n"
+        + (f"{read_time_line}\n" if read_time_line else "")
+        + "\n"
+    )
     # Score order, so the tail trim below drops the least relevant records.
     current_ids = sorted(
         (_id(item) for item in current), key=lambda ident: (-scores.get(ident, 0), -at[ident])

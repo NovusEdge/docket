@@ -28,14 +28,21 @@ class FromHookTests(unittest.TestCase):
 
     def cli(self, *args, stdin=None):
         return subprocess.run(
-            [sys.executable, DOCKET, *args], cwd=self.root, env=self.env,
-            input=stdin, capture_output=True, text=True, timeout=20,
+            [sys.executable, DOCKET, *args],
+            cwd=self.root,
+            env=self.env,
+            input=stdin,
+            capture_output=True,
+            text=True,
+            timeout=20,
         )
 
     def test_compact_empties_the_session_set(self):
         self.shown.parent.mkdir(parents=True)
         self.shown.write_text("d1\tsrc/a.py\n")
-        done = self.cli("context", "--from-hook", stdin=json.dumps({"session_id": "s1", "source": "compact"}))
+        done = self.cli(
+            "context", "--from-hook", stdin=json.dumps({"session_id": "s1", "source": "compact"})
+        )
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertIn("Which cache", done.stdout)
         self.assertFalse(self.shown.exists())
@@ -43,7 +50,9 @@ class FromHookTests(unittest.TestCase):
     def test_resume_keeps_the_session_set(self):
         self.shown.parent.mkdir(parents=True)
         self.shown.write_text("d1\tsrc/a.py\n")
-        self.cli("context", "--from-hook", stdin=json.dumps({"session_id": "s1", "source": "resume"}))
+        self.cli(
+            "context", "--from-hook", stdin=json.dumps({"session_id": "s1", "source": "resume"})
+        )
         self.assertTrue(self.shown.exists())
 
     def test_a_non_json_payload_still_prints_the_briefing(self):
@@ -55,14 +64,24 @@ class FromHookTests(unittest.TestCase):
         state = Path(self.env["XDG_STATE_HOME"])
         state.mkdir(parents=True, exist_ok=True)
         (state / "docket").write_text("a file where a directory should be")
-        done = self.cli("context", "--from-hook", stdin=json.dumps({"session_id": "s1", "source": "compact"}))
+        done = self.cli(
+            "context", "--from-hook", stdin=json.dumps({"session_id": "s1", "source": "compact"})
+        )
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertIn("Which cache", done.stdout)
 
     def test_an_explicit_scope_keeps_the_full_index(self):
         (self.root / "cache.py").write_text("")
-        self.cli("decision", "Cache entries live in redis", "--choice", "c", "--cost", "none",
-                 "--scope", "cache.py")
+        self.cli(
+            "decision",
+            "Cache entries live in redis",
+            "--choice",
+            "c",
+            "--cost",
+            "none",
+            "--scope",
+            "cache.py",
+        )
         payload = json.dumps({"session_id": "s1", "source": "startup"})
         hooked = self.cli("context", "--from-hook", stdin=payload)
         self.assertIn("# shown when", hooked.stdout)
@@ -77,8 +96,13 @@ class FromHookTests(unittest.TestCase):
         parent, child = pty.openpty()
         self.addCleanup(os.close, parent)
         done = subprocess.run(
-            [sys.executable, DOCKET, "context", "--from-hook"], cwd=self.root, env=self.env,
-            stdin=child, capture_output=True, text=True, timeout=20,
+            [sys.executable, DOCKET, "context", "--from-hook"],
+            cwd=self.root,
+            env=self.env,
+            stdin=child,
+            capture_output=True,
+            text=True,
+            timeout=20,
         )
         os.close(child)
         self.assertEqual(done.returncode, 0, done.stderr)
@@ -92,5 +116,5 @@ class CodexHooksTests(unittest.TestCase):
         self.assertEqual(manifest["hooks"], "./hooks/codex-hooks.json")
         hooks = json.loads((root / "hooks" / "codex-hooks.json").read_text())["hooks"]
         start = hooks["SessionStart"][0]["hooks"][0]["command"]
-        self.assertTrue(start.endswith("/bin/docket\" context"), start)
+        self.assertTrue(start.endswith('/bin/docket" context'), start)
         self.assertNotIn("Read", hooks["PreToolUse"][0]["matcher"])

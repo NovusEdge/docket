@@ -20,7 +20,6 @@ from pathlib import Path
 from typing import Any, Iterator
 
 from docket import corrections, reviews, support
-from docket.scopes import split_scope
 from docket.ledger_core import (
     KIND_LETTER,
     SCHEMA,
@@ -32,6 +31,7 @@ from docket.ledger_core import (
     require_current,
 )
 from docket.ledger_core import error as _error
+from docket.scopes import split_scope
 
 KINDS = ("claim", "decision", "question")
 STATES = {

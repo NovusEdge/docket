@@ -279,8 +279,11 @@ class GoverningRecordTests(unittest.TestCase):
         return json.loads(done.stdout)["hookSpecificOutput"] if done.stdout.strip() else None
 
     def test_a_read_surfaces_the_records_and_the_choice(self):
-        ident = self.record("Cache entries live in redis", "src/cache.py",
-                            extra=("--choice", "Redis with a one hour TTL"))
+        ident = self.record(
+            "Cache entries live in redis",
+            "src/cache.py",
+            extra=("--choice", "Redis with a one hour TTL"),
+        )
         context = self.run_hook("src/cache.py", tool="Read")["additionalContext"]
         self.assertIn(f"{ident} decision adopted", context)
         self.assertIn("choice: Redis with a one hour TTL", context)
@@ -290,7 +293,9 @@ class GoverningRecordTests(unittest.TestCase):
         blocker.write_text("a file where a directory should be")
         env = {**self.env, "XDG_STATE_HOME": str(blocker)}
         ident = self.record("Cache entries live in redis", "src/cache.py")
-        context = self.run_hook("src/cache.py", tool="Read", env=env, session="s9")["additionalContext"]
+        context = self.run_hook("src/cache.py", tool="Read", env=env, session="s9")[
+            "additionalContext"
+        ]
         self.assertIn(ident, context)
 
     def test_a_record_shown_on_read_is_not_repeated_on_edit(self):

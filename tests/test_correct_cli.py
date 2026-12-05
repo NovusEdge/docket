@@ -162,7 +162,9 @@ class CorrectCommandTests(unittest.TestCase):
         self.assertEqual(json.loads(out.stdout)["scope"], ["a.py"])
 
     def test_cost_none_clears_the_cost_instead_of_storing_the_word(self):
-        run(self.cwd, "correct", "d1", "--cost", "A data migration.", "--reason", "cost was missing")
+        run(
+            self.cwd, "correct", "d1", "--cost", "A data migration.", "--reason", "cost was missing"
+        )
         done = run(self.cwd, "correct", "d1", "--cost", "none", "--reason", "reversal is free")
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(self.show("d1")["cost_if_wrong"], "")

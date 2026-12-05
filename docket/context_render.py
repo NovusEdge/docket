@@ -44,7 +44,9 @@ def _read_time_line(moved: list[Mapping[str, Any]]) -> str:
     for item in moved:
         first = hook_state.normal(_list(item.get("scope"))[0])
         counts[first.split("/")[0] + "/" if "/" in first else first] += 1
-    parts = ", ".join(f"{name} {n}" for name, n in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])))
+    parts = ", ".join(
+        f"{name} {n}" for name, n in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
+    )
     return f"# shown when you read a governed file: {parts}; list one with docket list --where scope:PATH"
 
 

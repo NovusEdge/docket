@@ -95,6 +95,8 @@ def require_stated(kind: str, *, scope_stated: bool, cost_stated: bool) -> None:
     if kind in ("claim", "decision") and not scope_stated:
         missing.append("--scope PATH, or --scope . when it governs the whole repository")
     if kind == "decision" and not cost_stated:
-        missing.append("--cost TEXT, or --cost none when reversing it costs nothing beyond the edit")
+        missing.append(
+            "--cost TEXT, or --cost none when reversing it costs nothing beyond the edit"
+        )
     if missing:
         raise LedgerError(f"docket: a {kind} needs " + " and ".join(missing))

@@ -506,8 +506,11 @@ class ScopeSplitTests(unittest.TestCase):
 
     def test_projection_splits_a_comma_joined_scope_without_touching_the_raw_record(self):
         record = ledger.make_record(
-            "claim", "Two files share this rule", scope=["installer/**,docs/installation.md"],
-            author="test", record_id="c1",
+            "claim",
+            "Two files share this rule",
+            scope=["installer/**,docs/installation.md"],
+            author="test",
+            record_id="c1",
         )
         # validated=True is the path that shares nested lists with the caller.
         projected = ledger.project([record], validated=True)

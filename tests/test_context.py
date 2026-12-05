@@ -1152,15 +1152,17 @@ class ReadTimeIndexTests(unittest.TestCase):
         (self.root / "src" / "web").mkdir(parents=True)
         (self.root / "src" / "a.py").write_text("")
         (self.root / "README.md").write_text("")
-        self.records = projected([
-            entry("d1", "decision", "Module a owns the cache", scope=("src/a.py",)),
-            entry("d2", "decision", "Launch waits for the review", scope=("launch",)),
-            entry("d3", "decision", "The old module kept state", scope=("src/gone.py",)),
-            entry("d4", "decision", "Docs follow one style", scope=("docs/**",)),
-            entry("d5", "decision", "Web code shares one router", scope=("src/web/**",)),
-            entry("d6", "decision", "The readme stays short", scope=("README.md",)),
-            entry("d7", "decision", "Everything is typed", scope=()),
-        ])
+        self.records = projected(
+            [
+                entry("d1", "decision", "Module a owns the cache", scope=("src/a.py",)),
+                entry("d2", "decision", "Launch waits for the review", scope=("launch",)),
+                entry("d3", "decision", "The old module kept state", scope=("src/gone.py",)),
+                entry("d4", "decision", "Docs follow one style", scope=("docs/**",)),
+                entry("d5", "decision", "Web code shares one router", scope=("src/web/**",)),
+                entry("d6", "decision", "The readme stays short", scope=("README.md",)),
+                entry("d7", "decision", "Everything is typed", scope=()),
+            ]
+        )
 
     def render(self, **kwargs):
         return build_context(self.records, ledger="repo", max_chars=6000, **kwargs)
@@ -1198,7 +1200,9 @@ class ReadTimeIndexTests(unittest.TestCase):
         context._VERIFY_TRIAL = True
         try:
             for budget in (900, 2500, None):
-                build_context(self.records, ledger="repo", max_chars=budget, read_time_root=self.root)
+                build_context(
+                    self.records, ledger="repo", max_chars=budget, read_time_root=self.root
+                )
         finally:
             context._VERIFY_TRIAL = False
 

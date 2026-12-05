@@ -200,7 +200,9 @@ def _after_briefing(payload: dict) -> None:
 def cmd_context(args: argparse.Namespace) -> int:
     payload = _hook_payload() if getattr(args, "from_hook", False) else None
     task_scoped = bool(args.query or args.file or args.all_records)
-    status = _run_context(args, read_time=payload is not None and not hooks_off() and not task_scoped)
+    status = _run_context(
+        args, read_time=payload is not None and not hooks_off() and not task_scoped
+    )
     if payload is not None:
         sys.stdout.flush()
         _after_briefing(payload)

@@ -53,7 +53,7 @@ def main() -> None:
         docket_calls: set[str] = set()
         for kind, use_id, text in tool_events(path):
             if kind == "inject":
-                block = text[text.find(MARK):]
+                block = text[text.find(MARK) :]
                 ids = set(INJECTED.findall(block.replace("\\n", "\n")))
                 if ids:
                     injections += 1
@@ -92,7 +92,9 @@ def main() -> None:
     share = decisions["none"] / max(1, decisions["none"] + decisions["stated"])
     print(f"--cost none share of stated costs: {share:.0%}")
     print(f"new refusals: {dict(refusals)}")
-    print(f"read-hook injections: {injections}; followed by docket show within {WINDOW}: {followed}")
+    print(
+        f"read-hook injections: {injections}; followed by docket show within {WINDOW}: {followed}"
+    )
 
 
 if __name__ == "__main__":
