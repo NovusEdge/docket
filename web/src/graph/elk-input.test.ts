@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { buildIndex, type DocketRecord } from '@/lib/model'
-import { components, edgeId, graphInput, newestComponent, roundAspect, roundedPath, signature, toElk } from './elk-input'
+import { components, edgeId, graphInput, midpoint, newestComponent, roundAspect, roundedPath, signature, toElk } from './elk-input'
 
 const rec = (id: string, extra: Partial<DocketRecord> = {}): DocketRecord => ({ id, kind: 'decision', state: 'adopted', text: id, ts: id, ...extra })
 const records = [
@@ -40,6 +40,10 @@ test('components run newest first and keep their nodes oldest first', () => {
   expect(toElk(g, 'RIGHT', 1).children!.map(c => c.id)).toEqual(['d5', 'd6', 'd1', 'd2', 'd3'])
 })
 
+test('every card is sent to ELK at the fixed card size', () => {
+  expect(toElk(graphInput(ix, rows, null), 'RIGHT', 1).children![0]).toMatchObject({ width: 280, height: 92 })
+})
+
 test('the newest component is the one holding the newest record', () => {
   expect([...newestComponent(graphInput(ix, rows, null))].sort()).toEqual(['d5', 'd6'])
 })
@@ -61,6 +65,11 @@ test('the aspect ratio rounds to one decimal and survives an empty box', () => {
 test('rounded paths keep straight segments and round each bend', () => {
   expect(roundedPath([{ x: 0, y: 0 }, { x: 100, y: 0 }])).toBe('M0 0 L100 0')
   expect(roundedPath([{ x: 0, y: 0 }, { x: 50, y: 0 }, { x: 50, y: 40 }])).toBe('M0 0 L42 0 Q50 0 50 8 L50 40')
+})
+
+test('the midpoint sits halfway along a bent path', () => {
+  expect(midpoint([{ x: 0, y: 0 }, { x: 100, y: 0 }])).toEqual({ x: 50, y: 0 })
+  expect(midpoint([{ x: 0, y: 0 }, { x: 30, y: 0 }, { x: 30, y: 70 }])).toEqual({ x: 30, y: 20 })
 })
 
 test('an empty graph is empty', () => {

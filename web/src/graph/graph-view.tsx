@@ -1,21 +1,22 @@
-import { Background, Controls, MiniMap, ReactFlow, ReactFlowProvider, useReactFlow } from '@xyflow/react'
+import { MiniMap, ReactFlow, ReactFlowProvider, useReactFlow } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
-import { ArrowDown, ArrowRight } from 'lucide-react'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import type { ExportFn, ViewProps } from '@/App'
-import { Button } from '@/components/ui/button'
 import { neighbours, otherEnd } from '@/lib/model'
 import type { ThemeChoice } from '@/lib/theme'
-import { cn } from '@/lib/utils'
 import { CARD, edgeId, graphInput, newestComponent, roundAspect, signature, type GraphInput } from './elk-input'
 import { runLayout, type Layout } from './elk-layout'
 import { exportGraph } from './export'
+import { GraphToolbar } from './graph-toolbar'
 import { RecordNodeView, type RecordNode } from './record-node'
-import { marker, RoutedEdgeView, type RoutedEdge } from './routed-edge'
+import { EDGE_LABEL, marker, RoutedEdgeView, type RoutedEdge } from './routed-edge'
 import { UnlinkedList } from './unlinked-list'
 
 const nodeTypes = { record: RecordNodeView }
 const edgeTypes = { routed: RoutedEdgeView }
+const KIND_COLOR = { claim: 'var(--claim)', decision: 'var(--ink-3)', question: 'var(--question)' } as const
+// React Flow reads its own variables before it falls back to the theme.
+const CANVAS = { '--xy-background-color': 'var(--paper)', '--xy-minimap-background-color': 'var(--paper)', '--xy-minimap-mask-background-color': 'color-mix(in oklab, var(--ink) 8%, transparent)' } as CSSProperties
 
 type GraphProps = ViewProps & {
   exportRef: RefObject<ExportFn | null>
@@ -39,12 +40,15 @@ function Graph({ ix, rows, state, fresh, filter, onSelect, exportRef, colorMode,
   // The view key the viewport was last opened for; a relayout under the same
   // key (a poll that added a record) keeps the reader's pan and zoom.
   const opened = useRef<string | null>(null)
-  // Measured once: a later resize (the detail panel opening) must not relayout under the reader.
-  const [aspect, setAspect] = useState<number | null>(null)
+  const [size, setSize] = useState({ w: 0, h: 0 })
   useLayoutEffect(() => {
-    const { width, height } = box.current!.getBoundingClientRect()
-    setAspect(roundAspect(width, height))
+    const watch = new ResizeObserver(([e]) => setSize({ w: e.contentRect.width, h: e.contentRect.height }))
+    watch.observe(box.current!)
+    return () => watch.disconnect()
   }, [])
+  // Fixed at the first measurement: a later resize (the detail panel opening) must not relayout under the reader.
+  const [aspect, setAspect] = useState<number | null>(null)
+  if (aspect === null && size.w > 0) setAspect(roundAspect(size.w, size.h))
   const dir = state.dir
   const viewKey = `${dir}|${state.lineage ?? ''}`
   const input = useMemo(() => graphInput(ix, rows, state.lineage), [ix, rows, state.lineage])
@@ -87,7 +91,7 @@ function Graph({ ix, rows, state, fresh, filter, onSelect, exportRef, colorMode,
     const w = Math.max(...newest.map(p => p.x)) + CARD.w - left
     const h = Math.max(...newest.map(p => p.y)) + CARD.h - top
     const zoom = Math.max(0.5, Math.min(1, (width - pad * 2) / w, (height - pad * 2) / h))
-    flow.setViewport({ x: pad - left * zoom + Math.max(0, (width - pad * 2 - w * zoom) / 2), y: pad - top * zoom + Math.max(0, (height - pad * 2 - h * zoom) / 2), zoom })
+    flow.setViewport({ x: pad - left * zoom, y: pad - top * zoom, zoom })
   }, [laid, viewKey, sig, state.lineage, state.selected, flow])
 
   useEffect(() => {
@@ -104,6 +108,7 @@ function Graph({ ix, rows, state, fresh, filter, onSelect, exportRef, colorMode,
   // In a lineage every card is already related, so only hovering dims.
   const focus = hover ?? (state.lineage ? null : state.selected)
   const near = useMemo(() => (focus ? new Set([focus, ...neighbours(ix, focus).map(l => otherEnd(l, focus))]) : null), [ix, focus])
+  const showMap = !state.lineage && !!laid && (laid.layout.width > size.w * 2 || laid.layout.height > size.h * 2)
   const t = filter.trim().toLowerCase()
 
   const nodes = useMemo<RecordNode[]>(() => {
@@ -132,38 +137,29 @@ function Graph({ ix, rows, state, fresh, filter, onSelect, exportRef, colorMode,
       target: l.from,
       type: 'routed',
       markerEnd: marker(l.kind),
-      data: { kind: l.kind, points: laid.layout.points.get(edgeId(l)) ?? [], dim: !!focus && l.from !== focus && l.to !== focus },
+      data: {
+        kind: l.kind,
+        points: laid.layout.points.get(edgeId(l)) ?? [],
+        dim: !!focus && l.from !== focus && l.to !== focus,
+        label: hover === l.from ? EDGE_LABEL[l.kind][0] : hover === l.to ? EDGE_LABEL[l.kind][1] : null,
+      },
     }))
-  }, [laid, focus])
+  }, [laid, focus, hover])
 
   return (
     <div ref={box} className="absolute inset-0">
       <ReactFlow
         nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} colorMode={colorMode}
         nodesConnectable={false} elementsSelectable={false} minZoom={0.15} maxZoom={2.5} panOnScroll
-        proOptions={{ hideAttribution: true }}
+        proOptions={{ hideAttribution: true }} style={CANVAS}
         onNodeClick={(_, n) => onSelect(n.id)}
         onNodeMouseEnter={(_, n) => setHover(n.id)}
         onNodeMouseLeave={() => setHover(null)}
       >
-        <Background gap={20} size={1} />
-        <Controls showInteractive={false} position="bottom-left" />
-        <MiniMap pannable zoomable position="bottom-right" nodeColor={n => `var(--${(n as RecordNode).data.record.kind})`} />
+        {showMap && <MiniMap pannable zoomable position="bottom-right" nodeColor={n => KIND_COLOR[(n as RecordNode).data.record.kind]} />}
       </ReactFlow>
-      <div className="absolute bottom-[136px] left-[15px] z-10 flex flex-col overflow-hidden rounded-md border bg-background shadow-sm">
-        {(['RIGHT', 'DOWN'] as const).map(d => (
-          <Button
-            key={d} variant="ghost" size="icon" className={cn('rounded-none', dir === d && 'bg-muted')}
-            title={d === 'RIGHT' ? 'Left to right' : 'Top to bottom'} onClick={() => onDir(d)}
-          >
-            {d === 'RIGHT' ? <ArrowRight /> : <ArrowDown />}
-          </Button>
-        ))}
-      </div>
+      <GraphToolbar dir={dir} onDir={onDir} onExport={f => { if (laid) void exportGraph(f, laid.layout) }} status={laid ? null : `Laying out ${input.nodes.length} records`} />
       {!state.lineage && <UnlinkedList records={input.unlinked} onSelect={onSelect} />}
-      {laid?.sig !== sig && (
-        <div className="absolute left-1/2 top-2/5 z-10 -translate-x-1/2 rounded-md border bg-background px-4 py-2.5 text-muted-foreground shadow-md">Laying out…</div>
-      )}
     </div>
   )
 }

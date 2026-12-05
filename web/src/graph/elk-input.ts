@@ -1,7 +1,7 @@
 import type { ElkNode } from 'elkjs/lib/elk-api'
 import { inLinks, isRetired, lineageOf, otherEnd, outLinks, type DocketRecord, type LedgerIndex, type Link } from '@/lib/model'
 
-export const CARD = { w: 260, h: 76 }
+export const CARD = { w: 280, h: 92 }
 export interface GraphInput { nodes: DocketRecord[]; links: Link[]; unlinked: DocketRecord[] }
 
 const byTime = (a: DocketRecord, b: DocketRecord) => a.ts.localeCompare(b.ts) || a.id.localeCompare(b.id)
@@ -79,6 +79,20 @@ export const roundAspect = (width: number, height: number) => Math.round((width 
 
 export const signature = (input: GraphInput, dir: string, aspect: number) =>
   [dir, aspect, input.nodes.map(r => r.id).join(','), input.links.map(edgeId).join(',')].join('|')
+
+/** The point halfway along the polyline's length. */
+export function midpoint(points: { x: number; y: number }[]): { x: number; y: number } {
+  const lengths = points.slice(1).map((p, i) => Math.hypot(p.x - points[i].x, p.y - points[i].y))
+  let left = lengths.reduce((a, b) => a + b, 0) / 2
+  for (let i = 0; i < lengths.length; i++) {
+    if (left <= lengths[i] || i === lengths.length - 1) {
+      const t = lengths[i] ? left / lengths[i] : 0
+      return { x: points[i].x + (points[i + 1].x - points[i].x) * t, y: points[i].y + (points[i + 1].y - points[i].y) * t }
+    }
+    left -= lengths[i]
+  }
+  return points[0]
+}
 
 export function roundedPath(points: { x: number; y: number }[], radius = 8): string {
   let d = `M${points[0].x} ${points[0].y}`
