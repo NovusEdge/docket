@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.32.1] - 2026-12-05
+
 ### Fixed
 
 - `docket update` no longer stops when one plugin marketplace fails to refresh, for example a private marketplace without credentials. It finishes the other Claude Code and Codex plugin updates and then reports the failure.
@@ -837,7 +839,8 @@ the breaking-change notes before upgrading.
 
 Versions before 0.6.1 carry no git tag. Their history is in the commit log.
 
-[Unreleased]: https://github.com/NovusEdge/docket/compare/v0.32.0...HEAD
+[Unreleased]: https://github.com/NovusEdge/docket/compare/v0.32.1...HEAD
+[0.32.1]: https://github.com/NovusEdge/docket/compare/v0.32.0...v0.32.1
 [0.32.0]: https://github.com/NovusEdge/docket/compare/v0.31.2...v0.32.0
 [0.31.2]: https://github.com/NovusEdge/docket/compare/v0.31.1...v0.31.2
 [0.31.1]: https://github.com/NovusEdge/docket/compare/v0.31.0...v0.31.1
