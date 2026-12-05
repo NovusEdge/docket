@@ -27,6 +27,8 @@ export interface TopBarProps {
   /** Records on screen, and every record in the ledger. */
   shown: number
   total: number
+  /** Rows left by the text filter, or null while it does not narrow the list. */
+  matching: number | null
   counts: Record<ToggleKey, number>
   /** HH:MM of the last successful poll; null before the first one. */
   updatedAt: string | null
@@ -90,7 +92,7 @@ export function TopBar(p: TopBarProps) {
         </div>
         <div className="flex-1" />
         <span className="tabular-nums text-ink-2">
-          {p.shown} of {p.total}{p.updatedAt && ` · updated ${p.updatedAt}`}
+          {p.matching === null ? `${p.shown} of ${p.total}` : `${p.matching} of ${p.shown} match`}{p.updatedAt && ` · updated ${p.updatedAt}`}
         </span>
         <button onClick={p.onSearch} className="flex shrink-0 items-center gap-1.5 rounded-sm px-1.5 py-0.5 text-ink-2 hover:bg-surface">
           Jump to <kbd className={KBD}>⌘K</kbd>

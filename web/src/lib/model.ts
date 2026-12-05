@@ -62,6 +62,9 @@ export const inLinks = (ix: LedgerIndex, id: string) => ix.in.get(id) ?? []
 export const neighbours = (ix: LedgerIndex, id: string) => [...outLinks(ix, id), ...inLinks(ix, id)]
 export const otherEnd = (l: Link, id: string) => (l.from === id ? l.to : l.from)
 
+/** `needle` is already trimmed and lower-cased. */
+export const matchesFilter = (r: DocketRecord, needle: string) => r.id.includes(needle) || r.text.toLowerCase().includes(needle)
+
 export type Hidden = Set<Kind | 'retired'>
 
 /** Newest first, the order the timeline lists them in. */

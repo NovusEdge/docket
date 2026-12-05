@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { buildIndex, chipsFor, kindCounts, inLinks, linkCount, lineageOf, outLinks, problemsOf, visibleRecords, type DocketRecord } from './model'
+import { buildIndex, chipsFor, matchesFilter, kindCounts, inLinks, linkCount, lineageOf, outLinks, problemsOf, visibleRecords, type DocketRecord } from './model'
 
 const rec = (id: string, extra: Partial<DocketRecord> = {}): DocketRecord => ({
   id, kind: id.startsWith('c') ? 'claim' : id.startsWith('q') ? 'question' : 'decision',
@@ -85,5 +85,15 @@ describe('kindCounts', () => {
   test('counts live records by kind and retired records apart', () => {
     const records = [rec('c1'), rec('d1', { retired_by: 'd2' }), rec('d2'), rec('d3'), rec('q1'), rec('c2', { retired_by: 'd3' })]
     expect(kindCounts(records)).toEqual({ claim: 1, decision: 2, question: 1, retired: 2 })
+  })
+})
+
+describe('matchesFilter', () => {
+  test('matches the id or the text, ignoring case; an empty needle matches everything', () => {
+    const r = rec('d12', { text: 'Installer refresh' })
+    expect(matchesFilter(r, 'install')).toBe(true)
+    expect(matchesFilter(r, 'd12')).toBe(true)
+    expect(matchesFilter(r, 'graph')).toBe(false)
+    expect(matchesFilter(r, '')).toBe(true)
   })
 })

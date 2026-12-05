@@ -1,7 +1,7 @@
 import { ArrowDown, ArrowUp } from 'lucide-react'
 import { memo, useLayoutEffect, useEffect, useMemo, useRef, useState } from 'react'
 import type { ViewProps } from '@/App'
-import { IdBadge, ProblemBadges, RelationText } from '@/components/record-bits'
+import { Highlight, IdBadge, ProblemBadges, RelationText } from '@/components/record-bits'
 import { assignLanes, laneColor } from '@/lib/lanes'
 import { branchOf, chipsFor, isRetired, linkCount, neighbours, otherEnd, type DocketRecord, type LedgerIndex } from '@/lib/model'
 import { cn } from '@/lib/utils'
@@ -10,7 +10,6 @@ import { gutterWidth, LaneGutter } from './lane-gutter'
 
 const KIND_LABEL = { sup: 'supersession', ans: 'answer', supp: 'support', dep: 'dependency' } as const
 const fmtDay = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
-const matches = (r: DocketRecord, t: string) => r.id.includes(t) || r.text.toLowerCase().includes(t)
 
 export function TimelineView({ ix, rows, state, fresh, filter, onSelect }: ViewProps) {
   const scroller = useRef<HTMLDivElement>(null)
@@ -82,7 +81,7 @@ export function TimelineView({ ix, rows, state, fresh, filter, onSelect }: ViewP
                   key={record.id} ix={ix} record={record} gutter={gutter} width={width}
                   branchLabel={branchLabels.get(record.id)}
                   selected={state.selected === record.id} related={related.has(record.id)}
-                  fresh={fresh.has(record.id)} dim={!!t && !matches(record, t)}
+                  fresh={fresh.has(record.id)} needle={t}
                   onSelect={onSelect} onHover={setHover}
                 />
               ))}
@@ -108,7 +107,7 @@ function branchRuns(rows: DocketRecord[], lane: Map<string, number>) {
   return labels
 }
 
-const Row = memo(function Row({ ix, record: r, gutter, width, branchLabel, selected, related, fresh, dim, onSelect, onHover }: {
+const Row = memo(function Row({ ix, record: r, gutter, width, branchLabel, selected, related, fresh, needle, onSelect, onHover }: {
   ix: LedgerIndex
   record: DocketRecord
   gutter: number
@@ -117,7 +116,7 @@ const Row = memo(function Row({ ix, record: r, gutter, width, branchLabel, selec
   selected: boolean
   related: boolean
   fresh: boolean
-  dim: boolean
+  needle: string
   onSelect(id: string): void
   onHover(id: string | null): void
 }) {
@@ -137,7 +136,6 @@ const Row = memo(function Row({ ix, record: r, gutter, width, branchLabel, selec
         (selected || related) && 'bg-surface',
         selected && 'shadow-[inset_0_0_0_1px_var(--ink)]',
         fresh && 'bg-attn-bg',
-        dim && 'opacity-35',
       )}
       style={{ marginLeft: gutter }}
       onClick={() => onSelect(r.id)}
@@ -146,7 +144,7 @@ const Row = memo(function Row({ ix, record: r, gutter, width, branchLabel, selec
     >
       <span className="pl-1.5 font-mono tabular-nums text-ink-3">{r.ts.slice(11, 16)}</span>
       <IdBadge record={r} inverted={selected} className="justify-self-start" />
-      <span className={cn('min-w-0 truncate', isRetired(r) && 'text-ink-3')}>{r.text}</span>
+      <span className={cn('min-w-0 truncate', isRetired(r) && 'text-ink-3')}><Highlight text={r.text} needle={needle} /></span>
       <span className="flex min-w-0 justify-end gap-2.5 overflow-hidden text-ink-3">
         {branchLabel && <span className="shrink-0 font-mono" style={{ color: branchLabel.colour }}>{branchLabel.name}</span>}
         <ProblemBadges record={r} />
