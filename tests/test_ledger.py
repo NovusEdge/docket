@@ -489,5 +489,30 @@ class ReasoningTests(unittest.TestCase):
         self.assertEqual(ledger.reasoning_hints(record), [])
 
 
+class ScopeSplitTests(unittest.TestCase):
+    def test_split_scope_splits_outside_brackets_only(self):
+        from docket.scopes import split_scope
+
+        self.assertEqual(split_scope(["a.py, b/c.py"]), ["a.py", "b/c.py"])
+        self.assertEqual(split_scope(["src/[a,b].py,docs/x.md"]), ["src/[a,b].py", "docs/x.md"])
+        self.assertEqual(split_scope(["a.py", " ", ",b.py,"]), ["a.py", "b.py"])
+
+    def test_projection_splits_a_comma_joined_scope_without_touching_the_raw_record(self):
+        record = ledger.make_record(
+            "claim", "Two files share this rule", scope=["installer/**,docs/installation.md"],
+            author="test", record_id="c1",
+        )
+        # validated=True is the path that shares nested lists with the caller.
+        projected = ledger.project([record], validated=True)
+        self.assertEqual(projected[0]["scope"], ["installer/**", "docs/installation.md"])
+        self.assertEqual(record["scope"], ["installer/**,docs/installation.md"])
+
+    def test_projection_leaves_a_plain_scope_list_alone(self):
+        record = ledger.make_record(
+            "claim", "One file has this rule", scope=["a.py"], author="test", record_id="c1"
+        )
+        self.assertEqual(ledger.project([record], validated=True)[0]["scope"], ["a.py"])
+
+
 if __name__ == "__main__":
     unittest.main()

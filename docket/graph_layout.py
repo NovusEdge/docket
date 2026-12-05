@@ -78,7 +78,7 @@ def scope_dir(scope: str) -> tuple[str, ...]:
 def box_path(scopes: list[str]) -> tuple[str, ...] | None:
     """The deepest directory every scope shares; None without scopes, () for `/`."""
 
-    dirs = [scope_dir(p.strip()) for s in scopes for p in s.split(",") if p.strip()]
+    dirs = [scope_dir(s.strip()) for s in scopes if s.strip()]
     if not dirs:
         return None
     common = dirs[0]

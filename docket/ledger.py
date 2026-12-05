@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any, Iterator
 
 from docket import corrections, reviews, support
+from docket.scopes import split_scope
 from docket.ledger_core import (
     KIND_LETTER,
     SCHEMA,
@@ -597,6 +598,10 @@ def project(entries: list[dict[str, Any]], *, validated: bool = False) -> list[d
         # nested values stay shared with the caller's records, so a caller that
         # mutates them after projecting sees the change in both.
         projected = dict(entry)
+        # A new list: projection is shallow, and context --since and migrate
+        # still hold the raw records.
+        if any("," in item for item in entry["scope"]):
+            projected["scope"] = split_scope(entry["scope"])
         projected["recorded_state"] = entry["state"]
         if entry["kind"] == "question" and answers[entry["id"]]:
             projected["state"] = "resolved"

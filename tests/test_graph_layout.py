@@ -19,7 +19,7 @@ class ScopeTests(unittest.TestCase):
 
     def test_box_path(self):
         self.assertEqual(box_path(["docket/web/**", "docket/cli/web.py"]), ("docket",))
-        self.assertEqual(box_path(["docket/a.py,docs/b.md"]), ())
+        self.assertEqual(box_path(["docket/a.py", "docs/b.md"]), ())
         self.assertIsNone(box_path([]))
         self.assertEqual(box_path(["justfile"]), ())
 
