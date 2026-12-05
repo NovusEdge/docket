@@ -1,6 +1,6 @@
 import type { Hidden, Kind, LedgerIndex } from './model'
 
-export const ARRANGEMENTS = ['flow', 'chrono', 'areas', 'radial', 'organic'] as const
+export const ARRANGEMENTS = ['flow', 'chrono', 'organic'] as const
 export type Arrangement = (typeof ARRANGEMENTS)[number]
 
 export interface ViewState {
