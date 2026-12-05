@@ -113,7 +113,7 @@ export default function App() {
             : state.view === 'timeline' ? <TimelineView {...props} />
             : <GraphView {...props} exportRef={exportRef} colorMode={theme} onDir={dir => patch({ dir })} />}
         </div>
-        {state.selected && <DetailPanel ix={ix} id={state.selected} onClose={() => patch({ selected: null })} onJump={select} onLineage={openLineage} />}
+        {state.selected && <DetailPanel ix={ix} id={state.selected} onClose={() => patch({ selected: null })} lineage={state.lineage} onJump={select} onLineage={openLineage} onExitLineage={exitLineage} />}
       </main>
       <SearchPalette open={palette} onOpenChange={setPalette} records={data?.records ?? []} onPick={select} />
     </div>
