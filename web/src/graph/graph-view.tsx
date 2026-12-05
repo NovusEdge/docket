@@ -1,9 +1,10 @@
-import { MiniMap, ReactFlow, ReactFlowProvider, useReactFlow } from '@xyflow/react'
+import { MiniMap, ReactFlow, ReactFlowProvider, useReactFlow, useStore } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import type { ExportFn, ViewProps } from '@/App'
 import { neighbours, otherEnd } from '@/lib/model'
 import type { ThemeChoice } from '@/lib/theme'
+import { detailLevel } from './card-format'
 import { CARD, edgeId, graphInput, newestComponent, roundAspect, signature, type GraphInput } from './elk-input'
 import { runLayout, type Layout } from './elk-layout'
 import { exportGraph } from './export'
@@ -36,6 +37,7 @@ function Graph({ ix, rows, state, fresh, filter, onSelect, exportRef, colorMode,
   const flow = useReactFlow()
   const box = useRef<HTMLDivElement>(null)
   const [laid, setLaid] = useState<{ sig: string; layout: Layout; input: GraphInput } | null>(null)
+  const [exporting, setExporting] = useState(false)
   const [hover, setHover] = useState<string | null>(null)
   // The view key the viewport was last opened for; a relayout under the same
   // key (a poll that added a record) keeps the reader's pan and zoom.
@@ -95,7 +97,7 @@ function Graph({ ix, rows, state, fresh, filter, onSelect, exportRef, colorMode,
   }, [laid, viewKey, sig, state.lineage, state.selected, flow])
 
   useEffect(() => {
-    exportRef.current = f => { if (laid) void exportGraph(f, laid.layout) }
+    exportRef.current = f => { void onExport(f) }
     return () => { exportRef.current = null }
   }, [exportRef, laid])
 
@@ -105,10 +107,21 @@ function Graph({ ix, rows, state, fresh, filter, onSelect, exportRef, colorMode,
     if (p) void flow.setCenter(p.x + CARD.w / 2, p.y + CARD.h / 2, { zoom: flow.getZoom(), duration: 250 })
   }, [state.selected])
 
+  // The export snapshots the DOM, so cards must be at full detail whatever the zoom is.
+  const onExport = async (format: 'png' | 'svg') => {
+    if (!laid) return
+    setExporting(true)
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))
+    await exportGraph(format, laid.layout).finally(() => setExporting(false))
+  }
+
   // In a lineage every card is already related, so only hovering dims.
   const focus = hover ?? (state.lineage ? null : state.selected)
   const near = useMemo(() => (focus ? new Set([focus, ...neighbours(ix, focus).map(l => otherEnd(l, focus))]) : null), [ix, focus])
   const showMap = !state.lineage && !!laid && (laid.layout.width > size.w * 2 || laid.layout.height > size.h * 2)
+  // The selector returns the level, so cards re-render when a threshold is crossed, not on every zoom frame.
+  const zoomLevel = useStore(st => detailLevel(st.transform[2]))
+  const level = exporting ? 'full' : zoomLevel
   const t = filter.trim().toLowerCase()
 
   const nodes = useMemo<RecordNode[]>(() => {
@@ -124,10 +137,11 @@ function Graph({ ix, rows, state, fresh, filter, onSelect, exportRef, colorMode,
         record: ix.byId.get(r.id) ?? r,
         selected: state.selected === r.id,
         fresh: fresh.has(r.id),
+        level,
         dim: (!!near && !near.has(r.id)) || (!!t && !(r.id.includes(t) || r.text.toLowerCase().includes(t))),
       },
     }))
-  }, [laid, ix, state.selected, fresh, near, t])
+  }, [laid, ix, state.selected, fresh, near, t, level])
 
   const edges = useMemo<RoutedEdge[]>(() => {
     if (!laid) return []
@@ -156,10 +170,18 @@ function Graph({ ix, rows, state, fresh, filter, onSelect, exportRef, colorMode,
         onNodeMouseEnter={(_, n) => setHover(n.id)}
         onNodeMouseLeave={() => setHover(null)}
       >
+        <ZoomVar target={box} />
         {showMap && <MiniMap pannable zoomable position="bottom-right" nodeColor={n => KIND_COLOR[(n as RecordNode).data.record.kind]} />}
       </ReactFlow>
-      <GraphToolbar dir={dir} onDir={onDir} onExport={f => { if (laid) void exportGraph(f, laid.layout) }} status={laid ? null : `Laying out ${input.nodes.length} records`} />
+      <GraphToolbar dir={dir} onDir={onDir} onExport={onExport} status={laid ? null : `Laying out ${input.nodes.length} records`} />
       {!state.lineage && <UnlinkedList records={input.unlinked} onSelect={onSelect} />}
     </div>
   )
+}
+
+// Writes the viewport scale to a CSS variable so zoomed-out cards can size text without re-rendering.
+function ZoomVar({ target }: { target: RefObject<HTMLDivElement | null> }) {
+  const zoom = useStore(st => st.transform[2])
+  useLayoutEffect(() => { target.current?.style.setProperty('--zoom', String(zoom)) }, [zoom, target])
+  return null
 }

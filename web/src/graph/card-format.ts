@@ -11,3 +11,7 @@ export const marksOf = (r: DocketRecord): string[] => {
   const marks = problemsOf(r).filter(p => p !== 'disputed')
   return ATTENTION_STATES.includes(r.state) ? [r.state, ...marks] : marks
 }
+
+export type DetailLevel = 'full' | 'line' | 'tile'
+
+export const detailLevel = (zoom: number): DetailLevel => (zoom >= 0.6 ? 'full' : zoom >= 0.3 ? 'line' : 'tile')
