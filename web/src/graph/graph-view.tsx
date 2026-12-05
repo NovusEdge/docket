@@ -48,22 +48,28 @@ function Graph({ ix, rows, state, fresh, filter, onSelect, exportRef, colorMode,
   // The view key the viewport was last opened for; a relayout under the same
   // key (a poll that added a record) keeps the reader's pan and zoom.
   const opened = useRef<string | null>(null)
+  // The selection the viewport was last centred on, so a relayout that lands after a selection still centres it.
+  const centred = useRef<string | null>(null)
   const [size, setSize] = useState({ w: 0, h: 0 })
   useLayoutEffect(() => {
     const watch = new ResizeObserver(([e]) => setSize({ w: e.contentRect.width, h: e.contentRect.height }))
     watch.observe(box.current!)
     return () => watch.disconnect()
   }, [])
-  // Fixed at the first measurement: a later resize (the detail panel opening) must not relayout under the reader.
-  const [aspect, setAspect] = useState<number | null>(null)
-  if (aspect === null && size.w > 0) setAspect(roundAspect(size.w, size.h))
-  // Open when the canvas keeps a usable width beside the column; decided once so selecting a record (which narrows the canvas) does not toggle it.
-  const [columnOpen, setColumnOpen] = useState<boolean | null>(null)
-  if (columnOpen === null && size.w > 0) setColumnOpen(size.w - UNLINKED_WIDTH >= 640)
   const dir = state.dir
   // A lineage is a chain, which only Flow draws.
   const arr: Arrangement = state.lineage ? 'flow' : state.arr
   const all = useMemo(() => graphInput(ix, rows, state.lineage), [ix, rows, state.lineage])
+  // Open when the canvas keeps a usable width beside the column; decided once so selecting a record (which narrows the canvas) does not toggle it.
+  const [columnOpen, setColumnOpen] = useState<boolean | null>(null)
+  // The aspect ratio is fixed at the first measurement, so a later resize (the detail panel opening) does not relayout
+  // under the reader. It describes the visible width, which the open column takes 300 px from.
+  const [aspect, setAspect] = useState<number | null>(null)
+  if (columnOpen === null && size.w > 0) {
+    const open = size.w - UNLINKED_WIDTH >= 640
+    setColumnOpen(open)
+    setAspect(roundAspect(size.w - (open && all.unlinked.length ? UNLINKED_WIDTH : 0), size.h))
+  }
   const { input, root } = useMemo(() => drawnInput(all, arr, state.selected), [all, arr, state.selected])
   const viewKey = `${arr}|${dir}|${state.lineage ?? ''}|${root ?? ''}`
   const sig = signature(input, dir, aspect ?? 0, arr, root)
@@ -83,6 +89,7 @@ function Graph({ ix, rows, state, fresh, filter, onSelect, exportRef, colorMode,
   useEffect(() => {
     if (!laid || opened.current === viewKey || laid.sig !== sig || !box.current) return
     opened.current = viewKey
+    centred.current = state.selected
     if (state.lineage || arr === 'radial') {
       const { width, height } = box.current.getBoundingClientRect()
       const pad = 48
@@ -120,11 +127,14 @@ function Graph({ ix, rows, state, fresh, filter, onSelect, exportRef, colorMode,
     return () => { exportRef.current = null }
   }, [exportRef, laid])
 
-  // Only a new selection recentres; a relayout from a poll must not.
+  // Only a new selection recentres; a relayout from a poll must not. A selection that un-hides records relays out
+  // first, so this also runs when the layout lands.
   useEffect(() => {
-    const p = state.selected && !state.lineage && arr !== 'radial' ? laid?.layout.pos.get(state.selected) : undefined
+    if (!laid || laid.sig !== sig || state.lineage || centred.current === state.selected) return
+    centred.current = state.selected
+    const p = state.selected && arr !== 'radial' ? laid.layout.pos.get(state.selected) : undefined
     if (p) void flow.setCenter(p.x + CARD.w / 2, p.y + CARD.h / 2, { zoom: flow.getZoom(), duration: 250 })
-  }, [state.selected])
+  }, [state.selected, laid, sig])
 
   // The export snapshots the DOM, so cards must be at full detail whatever the zoom is.
   const onExport = async (format: 'png' | 'svg') => {
