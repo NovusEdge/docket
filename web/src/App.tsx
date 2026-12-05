@@ -194,7 +194,7 @@ export default function App() {
           {!data ? (failed ? <Empty state={UNREACHABLE} /> : <Skeleton />)
             : listed.length === 0 && !state.lineage ? <Empty state={explainEmpty({ total: scoped.length, hidden: state.hidden, attn: state.attn, filter, listedBeforeFilter: rows.length })} onAction={onEmptyAction} />
             : state.view === 'timeline' ? <TimelineView {...props} />
-            : <GraphView {...props} exportRef={exportRef} colorMode={theme} onDir={dir => patch({ dir })} />}
+            : <GraphView {...props} exportRef={exportRef} colorMode={theme} onDir={dir => patch({ dir })} onArr={arr => patch({ arr })} />}
         </div>
         {state.selected && <DetailPanel ix={ix} id={state.selected} onClose={closePanel} lineage={state.lineage} onJump={select} onLineage={openLineage} onExitLineage={exitLineage} />}
       </main>
