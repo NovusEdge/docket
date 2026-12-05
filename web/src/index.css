@@ -26,7 +26,6 @@
   --question: oklch(0.45 0.15 310); --question-bg: oklch(0.945 0.035 310);
   --attn: oklch(0.52 0.17 45); --attn-bg: oklch(0.95 0.045 65);
   --decision: var(--ink); --decision-bg: var(--surface);
-  --link: var(--ink);
 
   --background: var(--paper); --foreground: var(--ink);
   --card: var(--paper); --card-foreground: var(--ink);
@@ -71,7 +70,6 @@
   --color-claim: var(--claim); --color-claim-bg: var(--claim-bg);
   --color-decision: var(--decision); --color-decision-bg: var(--decision-bg);
   --color-question: var(--question); --color-question-bg: var(--question-bg);
-  --color-link: var(--link);
   --shadow-sm: none; --shadow-xs: none;
   --font-sans: "Atkinson Hyperlegible Next", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "Atkinson Hyperlegible Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
