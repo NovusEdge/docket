@@ -1,7 +1,8 @@
 import { expect, test } from 'vitest'
 import { buildIndex, type DocketRecord } from '@/lib/model'
 import { CARD, graphInput, signature } from './elk-input'
-import { areaOf, chronoLayout, dayAxis, DAY_PX, GAP_CAP_DAYS } from './arrange'
+import { areaGroups, areaOf } from './areas'
+import { chronoLayout, dayAxis, DAY_PX, GAP_CAP_DAYS } from './arrange'
 
 const rec = (id: string, ts: string, extra: Partial<DocketRecord> = {}): DocketRecord => ({ id, kind: 'decision', state: 'adopted', text: id, ts, ...extra })
 const inputOf = (records: DocketRecord[]) => graphInput(buildIndex(records), records, null)
@@ -56,8 +57,8 @@ test('a citing card too close to its cited one is joined top to bottom', () => {
     rec('d1', '2026-09-06T08:00:00Z'), rec('d2', '2026-09-06T09:00:00Z', { supports: [['d1']] }),
     rec('d3', '2026-09-20T09:00:00Z', { supports: [['d1']] }),
   ]))
-  expect(curves.get('d1>d2>supp')).toBe('v')
-  expect(curves.get('d1>d3>supp')).toBe('h')
+  expect(curves!.get('d1>d2>supp')).toBe('v')
+  expect(curves!.get('d1>d3>supp')).toBe('h')
   expect(points.get('d1>d3>supp')![0].x).toBeLessThan(points.get('d1>d3>supp')![1].x)
 })
 
@@ -77,4 +78,15 @@ test('the signature changes with the arrangement, and ignores direction where it
   expect(signature(g, 'RIGHT', 1, 'chrono')).toBe(signature(g, 'DOWN', 1.6, 'chrono'))
   expect(signature(g, 'RIGHT', 1, 'flow')).not.toBe(signature(g, 'DOWN', 1, 'flow'))
   expect(signature(g, 'RIGHT', 1, 'radial', 'd1')).not.toBe(signature(g, 'RIGHT', 1, 'radial', 'd2'))
+})
+
+test('areas group the drawn records, the area with the newest record first', () => {
+  const g = inputOf([
+    rec('d1', '2026-09-06T08:00:00Z', { scope: ['docket/a.py'] }), rec('d2', '2026-09-07T08:00:00Z', { scope: ['web/**'], supports: [['d1']] }),
+    rec('d3', '2026-09-08T08:00:00Z', { scope: ['docket/b.py'], supports: [['d2']] }), rec('d4', '2026-09-09T08:00:00Z', { supports: [['d3']] }),
+  ])
+  expect(areaGroups(g)).toEqual([
+    { label: 'Whole repository', ids: ['d4'] }, { label: 'docket/', ids: ['d1', 'd3'] }, { label: 'web/', ids: ['d2'] },
+  ])
+  expect(signature(g, 'RIGHT', 1, 'areas')).not.toBe(signature(inputOf([{ ...rec('d1', '2026-09-06T08:00:00Z', { scope: ['web/x'] }) }, ...g.nodes.slice(1)]), 'RIGHT', 1, 'areas'))
 })

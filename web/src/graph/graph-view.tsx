@@ -13,11 +13,12 @@ import { CARD, edgeId, graphInput, newestComponent, roundAspect, signature, type
 import { runLayout, type Layout } from './elk-layout'
 import { exportGraph } from './export'
 import { GraphToolbar } from './graph-toolbar'
+import { AreaNodeView, type AreaNode } from './area-node'
 import { RecordNodeView, type RecordNode } from './record-node'
 import { EDGE_LABEL, marker, RoutedEdgeView, type RoutedEdge } from './routed-edge'
 import { UNLINKED_WIDTH, UnlinkedList } from './unlinked-list'
 
-const nodeTypes = { record: RecordNodeView }
+const nodeTypes = { record: RecordNodeView, area: AreaNodeView }
 const edgeTypes = { routed: RoutedEdgeView }
 const KIND_COLOR = { claim: 'var(--claim)', decision: 'var(--ink-3)', question: 'var(--question)' } as const
 // React Flow reads its own variables before it falls back to the theme.
@@ -142,23 +143,36 @@ function Graph({ ix, rows, state, fresh, filter, onSelect, exportRef, colorMode,
   const level = exporting ? 'full' : zoomLevel
   const t = filter.trim().toLowerCase()
 
-  const nodes = useMemo<RecordNode[]>(() => {
+  const nodes = useMemo<(RecordNode | AreaNode)[]>(() => {
     if (!laid) return []
-    return laid.input.nodes.filter(r => laid.layout.pos.has(r.id)).map(r => ({
-      id: r.id,
-      type: 'record',
-      position: laid.layout.pos.get(r.id)!,
-      width: CARD.w,
-      height: CARD.h,
-      draggable: false,
-      data: {
-        record: ix.byId.get(r.id) ?? r,
-        selected: state.selected === r.id,
-        fresh: fresh.has(r.id),
-        level,
-        dim: (!!near && !near.has(r.id)) || (!!t && !(r.id.includes(t) || r.text.toLowerCase().includes(t))),
-      },
+    // A parent must precede its children in the list.
+    const boxes: AreaNode[] = (laid.layout.groups ?? []).map(g => ({
+      id: g.id, type: 'area', position: { x: g.x, y: g.y }, width: g.width, height: g.height,
+      draggable: false, selectable: false, focusable: false, zIndex: -1, data: { label: g.label, count: g.count },
     }))
+    const origin = new Map(boxes.map(b => [b.id, b.position]))
+    const cards: RecordNode[] = laid.input.nodes.filter(r => laid.layout.pos.has(r.id)).map(r => {
+      const abs = laid.layout.pos.get(r.id)!
+      const parentId = laid.layout.parentOf?.get(r.id)
+      const at = parentId ? origin.get(parentId)! : { x: 0, y: 0 }
+      return {
+        id: r.id,
+        type: 'record',
+        ...(parentId && { parentId }),
+        position: { x: abs.x - at.x, y: abs.y - at.y },
+        width: CARD.w,
+        height: CARD.h,
+        draggable: false,
+        data: {
+          record: ix.byId.get(r.id) ?? r,
+          selected: state.selected === r.id,
+          fresh: fresh.has(r.id),
+          level,
+          dim: (!!near && !near.has(r.id)) || (!!t && !(r.id.includes(t) || r.text.toLowerCase().includes(t))),
+        },
+      }
+    })
+    return [...boxes, ...cards]
   }, [laid, ix, state.selected, fresh, near, t, level])
 
   const edges = useMemo<RoutedEdge[]>(() => {
@@ -191,7 +205,7 @@ function Graph({ ix, rows, state, fresh, filter, onSelect, exportRef, colorMode,
       >
         <ZoomVar target={box} />
         {laid?.layout.axis && <DateAxis axis={laid.layout.axis} />}
-        {showMap && <MiniMap pannable zoomable position="bottom-right" style={{ marginRight: columnOpen && input.unlinked.length ? UNLINKED_WIDTH + 15 : 15 }} nodeColor={n => KIND_COLOR[(n as RecordNode).data.record.kind]} />}
+        {showMap && <MiniMap pannable zoomable position="bottom-right" style={{ marginRight: columnOpen && input.unlinked.length ? UNLINKED_WIDTH + 15 : 15 }} nodeColor={n => (n.type === 'area' ? 'transparent' : KIND_COLOR[(n as RecordNode).data.record.kind])} />}
       </ReactFlow>
       <GraphToolbar dir={dir} onDir={onDir} arr={arr} onArr={onArr} locked={!!state.lineage} onExport={onExport} status={laid ? (arr === 'radial' && root ? `Radial \u00b7 ${root} \u00b7 ${input.nodes.length} records` : null) : `Laying out ${input.nodes.length} records`} />
       {!state.lineage && <UnlinkedList records={input.unlinked} selected={state.selected} open={!!columnOpen} onToggle={() => setColumnOpen(!columnOpen)} onSelect={onSelect} />}
