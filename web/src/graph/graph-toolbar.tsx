@@ -2,6 +2,7 @@ import { useReactFlow } from '@xyflow/react'
 import { ArrowDown, ArrowRight, Info, Maximize, ZoomIn, ZoomOut } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import type { LinkKind, Kind } from '@/lib/model'
+import type { Arrangement } from '@/lib/url-state'
 import { cn } from '@/lib/utils'
 import { EDGE_STYLE } from './routed-edge'
 import { KIND_TAG } from './record-node'
@@ -15,6 +16,10 @@ function ToolButton({ title, active, onClick, children }: { title: string; activ
     </button>
   )
 }
+
+const ARRANGEMENT_NAMES: Partial<Record<Arrangement, string>> = { flow: 'Flow', chrono: 'Time', areas: 'Areas', radial: 'Radial', organic: 'Organic' }
+/** Arrangements where the direction buttons mean something. */
+const hasDirection = (arr: Arrangement) => arr === 'flow' || arr === 'areas'
 
 const Divider = () => <span className="mx-0.5 h-4 w-px bg-rule" />
 
@@ -52,9 +57,13 @@ function Legend() {
   )
 }
 
-export function GraphToolbar({ dir, onDir, onExport, status }: {
+export function GraphToolbar({ dir, onDir, arr, onArr, locked, onExport, status }: {
   dir: 'RIGHT' | 'DOWN'
   onDir(dir: 'RIGHT' | 'DOWN'): void
+  arr: Arrangement
+  onArr(arr: Arrangement): void
+  /** A lineage is always drawn as Flow, so the choice is hidden. */
+  locked: boolean
   onExport(format: 'png' | 'svg'): void
   status: string | null
 }) {
@@ -64,9 +73,21 @@ export function GraphToolbar({ dir, onDir, onExport, status }: {
     <>
       {legend && <Legend />}
       <div className="absolute bottom-3 left-3 z-10 flex items-center gap-0.5 rounded-[4px] border border-rule bg-paper p-0.5">
-        <ToolButton title="Left to right" active={dir === 'RIGHT'} onClick={() => onDir('RIGHT')}><ArrowRight className="size-4" /></ToolButton>
-        <ToolButton title="Top to bottom" active={dir === 'DOWN'} onClick={() => onDir('DOWN')}><ArrowDown className="size-4" /></ToolButton>
-        <Divider />
+        {!locked && (
+          <>
+            {(Object.entries(ARRANGEMENT_NAMES) as [Arrangement, string][]).map(([a, name]) => (
+              <ToolButton key={a} title={`${name} arrangement`} active={arr === a} onClick={() => onArr(a)}>{name}</ToolButton>
+            ))}
+            <Divider />
+          </>
+        )}
+        {hasDirection(arr) && (
+          <>
+            <ToolButton title="Left to right" active={dir === 'RIGHT'} onClick={() => onDir('RIGHT')}><ArrowRight className="size-4" /></ToolButton>
+            <ToolButton title="Top to bottom" active={dir === 'DOWN'} onClick={() => onDir('DOWN')}><ArrowDown className="size-4" /></ToolButton>
+            <Divider />
+          </>
+        )}
         <ToolButton title="Zoom in" onClick={() => void flow.zoomIn({ duration: 150 })}><ZoomIn className="size-4" /></ToolButton>
         <ToolButton title="Zoom out" onClick={() => void flow.zoomOut({ duration: 150 })}><ZoomOut className="size-4" /></ToolButton>
         <ToolButton title="Fit all records" onClick={() => void flow.fitView({ padding: 0.05, duration: 200 })}><Maximize className="size-4" /></ToolButton>

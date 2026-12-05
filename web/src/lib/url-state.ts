@@ -1,9 +1,13 @@
 import type { Hidden, Kind, LedgerIndex } from './model'
 
+export const ARRANGEMENTS = ['flow', 'chrono', 'areas', 'radial', 'organic'] as const
+export type Arrangement = (typeof ARRANGEMENTS)[number]
+
 export interface ViewState {
   view: 'timeline' | 'graph'
   lineage: string | null
   dir: 'RIGHT' | 'DOWN'
+  arr: Arrangement
   selected: string | null
   hidden: Hidden
   /** Only records that need attention. */
@@ -11,7 +15,7 @@ export interface ViewState {
 }
 
 const HIDEABLE = ['claim', 'decision', 'question', 'retired'] as const
-export const DEFAULT_STATE: ViewState = { view: 'timeline', lineage: null, dir: 'RIGHT', selected: null, hidden: new Set(['retired']), attn: false }
+export const DEFAULT_STATE: ViewState = { view: 'timeline', lineage: null, dir: 'RIGHT', arr: 'flow', selected: null, hidden: new Set(['retired']), attn: false }
 
 const sameSet = (a: Set<string>, b: Set<string>) => a.size === b.size && [...a].every(x => b.has(x))
 
@@ -22,6 +26,7 @@ export function parseState(search: string): ViewState {
     view: p.get('view') === 'graph' ? 'graph' : 'timeline',
     lineage: p.get('lineage') || null,
     dir: p.get('dir') === 'DOWN' ? 'DOWN' : 'RIGHT',
+    arr: ARRANGEMENTS.find(a => a === p.get('arr')) ?? 'flow',
     selected: p.get('selected') || null,
     attn: p.get('attn') === '1',
     hidden: hide === null
@@ -35,6 +40,7 @@ export function writeState(s: ViewState): string {
   if (s.view !== 'timeline') p.set('view', s.view)
   if (s.lineage) p.set('lineage', s.lineage)
   if (s.dir !== 'RIGHT') p.set('dir', s.dir)
+  if (s.arr !== 'flow') p.set('arr', s.arr)
   if (s.selected) p.set('selected', s.selected)
   if (s.attn) p.set('attn', '1')
   if (!sameSet(s.hidden, DEFAULT_STATE.hidden)) p.set('hide', s.hidden.size ? HIDEABLE.filter(k => s.hidden.has(k)).join(',') : 'none')

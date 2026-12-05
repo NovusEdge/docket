@@ -1,10 +1,10 @@
 import { MarkerType, type Edge, type EdgeMarker, type EdgeProps } from '@xyflow/react'
 import { memo } from 'react'
 import type { LinkKind } from '@/lib/model'
-import { midpoint, roundedPath } from './elk-input'
+import { curvePath, midpoint, roundedPath } from './elk-input'
 import type { Point } from './elk-layout'
 
-export type RoutedEdge = Edge<{ kind: LinkKind; points: Point[]; dim: boolean; label: string | null }, 'routed'>
+export type RoutedEdge = Edge<{ kind: LinkKind; points: Point[]; curve?: 'h' | 'v'; dim: boolean; label: string | null }, 'routed'>
 
 export const EDGE_STYLE: Record<LinkKind, { stroke: string; width: number; dash?: string }> = {
   sup: { stroke: 'var(--ink)', width: 1.5 },
@@ -32,7 +32,7 @@ export const RoutedEdgeView = memo(function RoutedEdgeView({ id, data, markerEnd
   return (
     <g opacity={data.dim ? 0.35 : 1} className="transition-opacity">
       <path
-        id={id} d={roundedPath(data.points)} fill="none" stroke={s.stroke} strokeWidth={s.width} strokeDasharray={s.dash}
+        id={id} d={data.curve ? curvePath(data.points, data.curve) : roundedPath(data.points)} fill="none" stroke={s.stroke} strokeWidth={s.width} strokeDasharray={s.dash}
         strokeLinecap={s.dash && s.width === 1 ? 'round' : undefined} markerEnd={markerEnd}
       />
       {mid && (

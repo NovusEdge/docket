@@ -1,4 +1,7 @@
 import type { ElkNode } from 'elkjs/lib/elk-api'
+import type { Arrangement } from '@/lib/url-state'
+import type { Point } from './elk-layout'
+import { areaOf } from './areas'
 import { inLinks, isRetired, lineageOf, otherEnd, outLinks, type DocketRecord, type LedgerIndex, type Link } from '@/lib/model'
 
 export const CARD = { w: 280, h: 92 }
@@ -53,32 +56,40 @@ export const newestComponent = (input: GraphInput): Set<string> => new Set(compo
 export function toElk(input: GraphInput, dir: 'RIGHT' | 'DOWN', aspect: number): ElkNode {
   return {
     id: 'root',
-    layoutOptions: {
-      'elk.algorithm': 'layered',
-      'elk.direction': dir,
-      'elk.edgeRouting': 'ORTHOGONAL',
-      'elk.layered.spacing.nodeNodeBetweenLayers': '56',
-      'elk.spacing.nodeNode': '18',
-      'elk.spacing.edgeNode': '14',
-      'elk.spacing.edgeEdge': '8',
-      'elk.separateConnectedComponents': 'true',
-      'elk.spacing.componentComponent': '48',
-      'elk.aspectRatio': String(aspect),
-      // Without this ELK packs components by size and ignores the order of the children.
-      'elk.layered.considerModelOrder.components': 'MODEL_ORDER',
-      'elk.layered.nodePlacement.strategy': 'BRANDES_KOEPF',
-      // Within a component, children arrive oldest first; keeping that order puts earlier records first within a layer.
-      'elk.layered.considerModelOrder.strategy': 'NODES_AND_EDGES',
-    },
+    layoutOptions: layered(dir, aspect),
     children: components(input).flat().map(r => ({ id: r.id, width: CARD.w, height: CARD.h })),
     edges: input.links.map(l => ({ id: edgeId(l), sources: [l.to], targets: [l.from] })),
   }
 }
 
+export function layered(dir: 'RIGHT' | 'DOWN', aspect: number): Record<string, string> {
+  return {
+    'elk.algorithm': 'layered',
+    'elk.direction': dir,
+    'elk.edgeRouting': 'ORTHOGONAL',
+    'elk.layered.spacing.nodeNodeBetweenLayers': '56',
+    'elk.spacing.nodeNode': '18',
+    'elk.spacing.edgeNode': '14',
+    'elk.spacing.edgeEdge': '8',
+    'elk.separateConnectedComponents': 'true',
+    'elk.spacing.componentComponent': '48',
+    'elk.aspectRatio': String(aspect),
+    // Without this ELK packs components by size and ignores the order of the children.
+    'elk.layered.considerModelOrder.components': 'MODEL_ORDER',
+    'elk.layered.nodePlacement.strategy': 'BRANDES_KOEPF',
+    // Within a component, children arrive oldest first; keeping that order puts earlier records first within a layer.
+    'elk.layered.considerModelOrder.strategy': 'NODES_AND_EDGES',
+  }
+}
+
 export const roundAspect = (width: number, height: number) => Math.round((width / Math.max(height, 1)) * 10) / 10 || 1
 
-export const signature = (input: GraphInput, dir: string, aspect: number) =>
-  [dir, aspect, input.nodes.map(r => r.id).join(','), input.links.map(edgeId).join(',')].join('|')
+/** Direction and aspect ratio only count where the arrangement reads them, so switching them elsewhere does not relayout. */
+export const signature = (input: GraphInput, dir: string, aspect: number, arr: Arrangement = 'flow', root: string | null = null) =>
+  [
+    arr, root ?? '', arr === 'flow' || arr === 'areas' ? dir : '', arr === 'chrono' ? 0 : aspect,
+    input.nodes.map(r => (arr === 'areas' ? `${r.id}@${areaOf(r)}` : r.id)).join(','), input.links.map(edgeId).join(','),
+  ].join('|')
 
 /** The point halfway along the polyline's length. */
 export function midpoint(points: { x: number; y: number }[]): { x: number; y: number } {
@@ -106,4 +117,14 @@ export function roundedPath(points: { x: number; y: number }[], radius = 8): str
   }
   const end = points[points.length - 1]
   return `${d} L${end.x} ${end.y}`
+}
+
+/** A cubic curve between two points, leaving the first sideways ('h') or vertically ('v'). */
+export function curvePath([a, b]: Point[], leave: 'h' | 'v'): string {
+  const pull = leave === 'h' ? Math.max(40, Math.abs(b.x - a.x) / 2) : Math.max(40, Math.abs(b.y - a.y) / 2)
+  const sign = leave === 'h' ? 1 : Math.sign(b.y - a.y) || 1
+  const [c1, c2] = leave === 'h'
+    ? [{ x: a.x + pull, y: a.y }, { x: b.x - pull, y: b.y }]
+    : [{ x: a.x, y: a.y + sign * pull }, { x: b.x, y: b.y - sign * pull }]
+  return `M${a.x} ${a.y} C${c1.x} ${c1.y} ${c2.x} ${c2.y} ${b.x} ${b.y}`
 }
