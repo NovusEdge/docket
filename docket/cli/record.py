@@ -5,6 +5,7 @@ from typing import Any
 
 from docket import env
 from docket.ledger import LedgerError, append, append_many, make_record, reasoning_hints
+from docket.recording import normalize_batch_line
 
 # The fields a batch line may set. author, session and branch come from the
 # environment, as they do for a single record; id is allocated under the lock.
@@ -120,6 +121,10 @@ def _batch_record(line_number: int, value: Any) -> dict[str, Any]:
     where = f"docket: line {line_number}"
     if not isinstance(value, dict):
         raise LedgerError(f"{where}: each line must be a JSON object")
+    try:
+        value = normalize_batch_line(value)
+    except LedgerError as exc:
+        raise LedgerError(f"{where}: {str(exc).removeprefix('docket: ')}") from exc
     unknown = sorted(set(value) - _BATCH_FIELDS)
     if unknown:
         raise LedgerError(f"{where}: unknown field(s): {', '.join(unknown)}")
