@@ -93,26 +93,26 @@ export function lineageOf(ix: LedgerIndex, id: string): Set<string> {
 }
 
 export type Chip =
-  | { kind: 'sup' | 'ans'; dir: 'up' | 'down'; label: string; target: string }
+  | { kind: 'sup' | 'ans'; label: string; target: string }
   | { kind: 'count'; label: string; n: number }
 
 export function chipsFor(ix: LedgerIndex, id: string): Chip[] {
   const out = outLinks(ix, id)
   const inc = inLinks(ix, id)
   const chips: Chip[] = []
-  for (const l of out) if (l.kind === 'sup') chips.push({ kind: 'sup', dir: 'up', label: `replaces ${l.to}`, target: l.to })
-  for (const l of inc) if (l.kind === 'sup') chips.push({ kind: 'sup', dir: 'down', label: `replaced by ${l.from}`, target: l.from })
-  for (const l of out) if (l.kind === 'ans') chips.push({ kind: 'ans', dir: 'up', label: `answers ${l.to}`, target: l.to })
-  for (const l of inc) if (l.kind === 'ans') chips.push({ kind: 'ans', dir: 'down', label: `answered by ${l.from}`, target: l.from })
-  const counts: [Link[], LinkKind, string][] = [
-    [out, 'supp', 'supported by'], [out, 'dep', 'depends on'], [inc, 'supp', 'supports'], [inc, 'dep', 'needed by'],
-  ]
-  for (const [links, kind, label] of counts) {
-    const n = links.filter(l => l.kind === kind).length
+  for (const l of out) if (l.kind === 'sup') chips.push({ kind: 'sup', label: `replaces ${l.to}`, target: l.to })
+  for (const l of inc) if (l.kind === 'sup') chips.push({ kind: 'sup', label: `replaced by ${l.from}`, target: l.from })
+  for (const l of out) if (l.kind === 'ans') chips.push({ kind: 'ans', label: `answers ${l.to}`, target: l.to })
+  for (const l of inc) if (l.kind === 'ans') chips.push({ kind: 'ans', label: `answered by ${l.from}`, target: l.from })
+  const cited: [Link[], string][] = [[out, 'cites'], [inc, 'cited by']]
+  for (const [links, label] of cited) {
+    const n = links.filter(l => l.kind === 'supp' || l.kind === 'dep').length
     if (n) chips.push({ kind: 'count', label: `${label} ${n}`, n })
   }
   return chips
 }
+
+export const linkCount = (chips: Chip[]) => chips.reduce((n, c) => n + (c.kind === 'count' ? c.n : 1), 0)
 
 export function problemsOf(r: DocketRecord): string[] {
   const p: string[] = []

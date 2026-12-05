@@ -1,7 +1,7 @@
 import { dayOf, neighbours, otherEnd, type DocketRecord, type LedgerIndex, type LinkKind } from '@/lib/model'
 
-export const ROW_H = 38
-export const DAY_H = 32
+export const ROW_H = 30
+export const DAY_H = 28
 export const LANE_W = 18
 const MAX_PILLS = 4
 

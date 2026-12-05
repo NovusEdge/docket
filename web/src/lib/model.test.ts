@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { buildIndex, chipsFor, kindCounts, inLinks, lineageOf, outLinks, problemsOf, visibleRecords, type DocketRecord } from './model'
+import { buildIndex, chipsFor, kindCounts, inLinks, linkCount, lineageOf, outLinks, problemsOf, visibleRecords, type DocketRecord } from './model'
 
 const rec = (id: string, extra: Partial<DocketRecord> = {}): DocketRecord => ({
   id, kind: id.startsWith('c') ? 'claim' : id.startsWith('q') ? 'question' : 'decision',
@@ -54,19 +54,25 @@ describe('lineageOf', () => {
 })
 
 describe('chipsFor', () => {
-  test('names supersede and answer targets and counts the rest', () => {
-    const ix = buildIndex([
-      rec('c1'), rec('q1'), rec('d1'),
-      rec('d2', { supersedes: ['d1'], answers: ['q1'], supports: [['c1']] }),
-      rec('d3', { supersedes: ['d2'], depends_on: ['d2'] }),
-    ])
+  const ix = buildIndex([
+    rec('c1'), rec('q1'), rec('d1'),
+    rec('d2', { supersedes: ['d1'], answers: ['q1'], supports: [['c1']], depends_on: ['d1'] }),
+    rec('d3', { supersedes: ['d2'], depends_on: ['d2'] }),
+  ])
+
+  test('names supersede and answer targets and folds support and dependency into cites counts', () => {
     expect(chipsFor(ix, 'd2')).toEqual([
-      { kind: 'sup', dir: 'up', label: 'replaces d1', target: 'd1' },
-      { kind: 'sup', dir: 'down', label: 'replaced by d3', target: 'd3' },
-      { kind: 'ans', dir: 'up', label: 'answers q1', target: 'q1' },
-      { kind: 'count', label: 'supported by 1', n: 1 },
-      { kind: 'count', label: 'needed by 1', n: 1 },
+      { kind: 'sup', label: 'replaces d1', target: 'd1' },
+      { kind: 'sup', label: 'replaced by d3', target: 'd3' },
+      { kind: 'ans', label: 'answers q1', target: 'q1' },
+      { kind: 'count', label: 'cites 2', n: 2 },
+      { kind: 'count', label: 'cited by 1', n: 1 },
     ])
+  })
+
+  test('linkCount adds every link behind the chips', () => {
+    expect(linkCount(chipsFor(ix, 'd2'))).toBe(6)
+    expect(linkCount(chipsFor(ix, 'c1'))).toBe(1)
   })
 })
 
