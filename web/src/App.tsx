@@ -3,7 +3,7 @@ import { DetailPanel } from '@/components/detail-panel'
 import { SearchPalette } from '@/components/search-palette'
 import { TopBar } from '@/components/top-bar'
 import { GraphView } from '@/graph/graph-view'
-import { buildIndex, lineageOf, visibleRecords, type DocketRecord, type LedgerIndex } from '@/lib/model'
+import { buildIndex, kindCounts, lineageOf, visibleRecords, type DocketRecord, type LedgerIndex } from '@/lib/model'
 import { useTheme } from '@/lib/theme'
 import { dropMissing, parseState, writeState, type ViewState } from '@/lib/url-state'
 import { useLedger } from '@/lib/use-ledger'
@@ -22,7 +22,7 @@ export interface ViewProps {
 export type ExportFn = (format: 'png' | 'svg') => void
 
 export default function App() {
-  const { data, live } = useLedger()
+  const { data, live, updatedAt } = useLedger()
   const [raw, setState] = useState<ViewState>(() => parseState(location.search))
   const [from, setFrom] = useState<ViewState['view']>('timeline')
   const [filter, setFilter] = useState('')
@@ -37,6 +37,7 @@ export default function App() {
   // Derived during render: a stale ?lineage= or ?selected= must never reach a view.
   const state = data ? dropMissing(raw, ix) : raw
   const rows = useMemo(() => (data ? visibleRecords(data, state.hidden) : []), [data, state.hidden])
+  const counts = useMemo(() => kindCounts(data?.records ?? []), [data])
   const lineageSize = useMemo(() => (state.lineage ? lineageOf(ix, state.lineage).size : 0), [ix, state.lineage])
 
   const patch = useCallback((p: Partial<ViewState>) => setState(s => ({ ...s, ...p })), [])
@@ -100,9 +101,10 @@ export default function App() {
   return (
     <div className="flex h-full flex-col">
       <TopBar
-        title={data?.title ?? ''} state={state} lineageSize={lineageSize} live={live} count={data?.records.length ?? 0}
+        title={data?.title ?? ''} state={state} lineageSize={lineageSize} live={live} updatedAt={updatedAt}
+        shown={rows.length} total={data?.records.length ?? 0} counts={counts}
         filter={filter} theme={theme} onState={patch} onExitLineage={exitLineage} onFilter={setFilter}
-        onSearch={() => setPalette(true)} onTheme={setTheme} onExport={f => exportRef.current?.(f)}
+        onSearch={() => setPalette(true)} onTheme={setTheme}
       />
       <main className="flex min-h-0 flex-1">
         <div className="relative min-w-0 flex-1">

@@ -121,3 +121,10 @@ export function problemsOf(r: DocketRecord): string[] {
   if (r.state === 'disputed') p.push('disputed')
   return p
 }
+
+/** Toggle labels: a retired record counts under Retired only, so the four numbers add up to the ledger. */
+export function kindCounts(records: DocketRecord[]): Record<Kind | 'retired', number> {
+  const counts = { claim: 0, decision: 0, question: 0, retired: 0 }
+  for (const r of records) counts[isRetired(r) ? 'retired' : r.kind]++
+  return counts
+}

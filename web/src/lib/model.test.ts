@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { buildIndex, chipsFor, inLinks, lineageOf, outLinks, problemsOf, visibleRecords, type DocketRecord } from './model'
+import { buildIndex, chipsFor, kindCounts, inLinks, lineageOf, outLinks, problemsOf, visibleRecords, type DocketRecord } from './model'
 
 const rec = (id: string, extra: Partial<DocketRecord> = {}): DocketRecord => ({
   id, kind: id.startsWith('c') ? 'claim' : id.startsWith('q') ? 'question' : 'decision',
@@ -73,4 +73,11 @@ describe('chipsFor', () => {
 test('problemsOf names unsupported, owed review and disputed', () => {
   expect(problemsOf(rec('c1', { support: 'unsupported', review_owed: [{}], state: 'disputed' }))).toEqual(['unsupported', 'review owed', 'disputed'])
   expect(problemsOf(rec('c2'))).toEqual([])
+})
+
+describe('kindCounts', () => {
+  test('counts live records by kind and retired records apart', () => {
+    const records = [rec('c1'), rec('d1', { retired_by: 'd2' }), rec('d2'), rec('d3'), rec('q1'), rec('c2', { retired_by: 'd3' })]
+    expect(kindCounts(records)).toEqual({ claim: 1, decision: 2, question: 1, retired: 2 })
+  })
 })
