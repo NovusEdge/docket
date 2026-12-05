@@ -27,8 +27,12 @@ def run(cwd, *args, stdin=None):
         "XDG_STATE_HOME": str(Path(cwd) / "state"),
     }
     return subprocess.run(
-        [sys.executable, DOCKET, *args], cwd=cwd, env=env, input=stdin,
-        capture_output=True, text=True,
+        [sys.executable, DOCKET, *args],
+        cwd=cwd,
+        env=env,
+        input=stdin,
+        capture_output=True,
+        text=True,
     )
 
 
@@ -47,15 +51,21 @@ class AliasTests(unittest.TestCase):
             normalize_batch_line({"cost": "a", "cost_if_wrong": "b"})
 
     def test_id_strings_split_on_commas_like_the_flags(self):
-        line = normalize_batch_line({"answers": "q1, q2", "supersedes": "d3", "depends_on": "c1,d2"})
+        line = normalize_batch_line(
+            {"answers": "q1, q2", "supersedes": "d3", "depends_on": "c1,d2"}
+        )
         self.assertEqual(line["answers"], ["q1", "q2"])
         self.assertEqual(line["supersedes"], ["d3"])
         self.assertEqual(line["depends_on"], ["c1", "d2"])
 
     def test_supports_as_a_string_or_flat_list_is_one_and_set(self):
         self.assertEqual(normalize_batch_line({"supports": "c1,c2"})["supports"], [["c1", "c2"]])
-        self.assertEqual(normalize_batch_line({"supports": ["c1", "@2"]})["supports"], [["c1", "@2"]])
-        self.assertEqual(normalize_batch_line({"supports": [["c1"], ["c2"]]})["supports"], [["c1"], ["c2"]])
+        self.assertEqual(
+            normalize_batch_line({"supports": ["c1", "@2"]})["supports"], [["c1", "@2"]]
+        )
+        self.assertEqual(
+            normalize_batch_line({"supports": [["c1"], ["c2"]]})["supports"], [["c1"], ["c2"]]
+        )
 
     def test_scope_and_evidence_strings_become_lists(self):
         line = normalize_batch_line({"scope": "a.py", "evidence": {"ref": "https://x.test"}})
@@ -108,9 +118,15 @@ class BatchAliasCliTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             lines = [
                 {"kind": "question", "text": "Which cache should we use?"},
-                {"kind": "decision", "text": "Sessions live in Redis now.", "choice": "Redis",
-                 "cost": "A later move needs a data migration.", "scope": "src/session.py",
-                 "alternative": "Memcached", "answers": "@1"},
+                {
+                    "kind": "decision",
+                    "text": "Sessions live in Redis now.",
+                    "choice": "Redis",
+                    "cost": "A later move needs a data migration.",
+                    "scope": "src/session.py",
+                    "alternative": "Memcached",
+                    "answers": "@1",
+                },
             ]
             done = run(root, "record", "-", "--json", stdin="\n".join(map(json.dumps, lines)))
             self.assertEqual(done.returncode, 0, done.stderr)
@@ -118,6 +134,90 @@ class BatchAliasCliTests(unittest.TestCase):
             self.assertEqual(decision["cost_if_wrong"], "A later move needs a data migration.")
             self.assertEqual(decision["alternatives"], ["Memcached"])
             self.assertEqual(decision["answers"], [json.loads(done.stdout.splitlines()[0])["id"]])
+
+
+class EnforcementCliTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = tmp.name
+
+    def test_a_decision_without_cost_is_refused_and_names_the_escape(self):
+        done = run(
+            self.root,
+            "decision",
+            "Sessions live in Redis now.",
+            "--choice",
+            "Redis",
+            "--scope",
+            "src/session.py",
+        )
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("--cost none", done.stderr)
+
+    def test_a_claim_without_scope_is_refused(self):
+        done = run(self.root, "claim", "Redis already runs in production.")
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("--scope .", done.stderr)
+
+    def test_the_escapes_store_empty_values_and_draw_no_hint(self):
+        done = run(
+            self.root,
+            "decision",
+            "Sessions live in Redis now.",
+            "--choice",
+            "Redis",
+            "--scope",
+            ".",
+            "--cost",
+            "none",
+            "--json",
+        )
+        self.assertEqual(done.returncode, 0, done.stderr)
+        record = json.loads(done.stdout)
+        self.assertEqual(record["scope"], [])
+        self.assertEqual(record["cost_if_wrong"], "")
+        self.assertNotIn("--scope", done.stderr)
+        self.assertNotIn("--cost", done.stderr)
+
+    def test_a_short_headline_is_refused_but_a_short_question_is_not(self):
+        self.assertEqual(run(self.root, "claim", "Use Redis", "--scope", ".").returncode, 1)
+        self.assertEqual(run(self.root, "question", "Which cache?").returncode, 0)
+
+    def test_scope_flags_split_on_commas(self):
+        done = run(
+            self.root, "claim", "Two files share one rule.", "--scope", "a.py,b.py", "--json"
+        )
+        self.assertEqual(json.loads(done.stdout)["scope"], ["a.py", "b.py"])
+
+    def test_a_batch_line_missing_cost_writes_nothing(self):
+        lines = [
+            {"kind": "claim", "text": "Redis already runs in production.", "scope": "."},
+            {
+                "kind": "decision",
+                "text": "Sessions live in Redis now.",
+                "choice": "Redis",
+                "scope": ".",
+            },
+        ]
+        done = run(self.root, "record", "-", stdin="\n".join(map(json.dumps, lines)))
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("line 2", done.stderr)
+        self.assertIn("--cost none", done.stderr)
+        listing = run(self.root, "list")
+        self.assertNotIn("Redis already runs", listing.stdout + listing.stderr)
+
+    def test_a_batch_accepts_both_escapes_in_json(self):
+        line = {
+            "kind": "decision",
+            "text": "Sessions live in Redis now.",
+            "choice": "Redis",
+            "scope": ["."],
+            "cost_if_wrong": "NONE",
+        }
+        done = run(self.root, "record", "-", "--json", stdin=json.dumps(line))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(json.loads(done.stdout)["cost_if_wrong"], "")
 
 
 if __name__ == "__main__":

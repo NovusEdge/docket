@@ -78,7 +78,7 @@ class ExportCliTests(unittest.TestCase):
         )
         self.run_cli(
             "decision",
-            "write plugins/docket.ts",
+            "write plugins/docket.ts as one file",
             "--choice",
             "flat path",
             "--scope",
@@ -146,7 +146,7 @@ class ExportCliTests(unittest.TestCase):
 
     def test_focus_on_a_record_with_no_relation_exits_0(self):
         self.seed()
-        self.run_cli("claim", "a lone fact", "--state", "accepted", "--scope", "z/**")
+        self.run_cli("claim", "a lone orphan fact", "--state", "accepted", "--scope", "z/**")
         code, out, _ = self.run_cli("export", "--focus", "c2")
         self.assertEqual(code, 0)
         self.assertIn("c2", out)
@@ -158,14 +158,14 @@ class ExportCliTests(unittest.TestCase):
         self.assertIn("nothing recorded", out)
 
     def test_a_ledger_with_no_relation_says_so_on_stderr(self):
-        self.run_cli("claim", "alone", "--scope", "a/**", "--cost", "none")
+        self.run_cli("claim", "alone in the graph", "--scope", "a/**", "--cost", "none")
         code, out, err = self.run_cli("export", "--format", "mermaid")
         self.assertEqual(code, 0)
         self.assertEqual(out, "")
         self.assertIn("carries a relation", err)
 
     def test_include_orphans_draws_a_record_with_no_relation(self):
-        self.run_cli("claim", "alone", "--scope", "a/**", "--cost", "none")
+        self.run_cli("claim", "alone in the graph", "--scope", "a/**", "--cost", "none")
         for fmt in ("mermaid", "dot"):
             code, out, _ = self.run_cli("export", "--format", fmt, "--include-orphans")
             self.assertEqual(code, 0)
@@ -177,7 +177,14 @@ class ExportCliTests(unittest.TestCase):
     def test_find_narrows_the_export(self):
         self.seed()
         self.run_cli(
-            "decision", "something else", "--choice", "x", "--scope", "z/**", "--cost", "none"
+            "decision",
+            "something else entirely here",
+            "--choice",
+            "x",
+            "--scope",
+            "z/**",
+            "--cost",
+            "none",
         )
         _, wide, _ = self.run_cli("export", "--format", "mermaid")
         _, narrow, _ = self.run_cli(
@@ -263,7 +270,7 @@ class ExportCliTests(unittest.TestCase):
         self.seed()
         self.run_cli(
             "decision",
-            "second",
+            "second decision in chain",
             "--choice",
             "b",
             "--scope",
@@ -275,7 +282,7 @@ class ExportCliTests(unittest.TestCase):
         )
         self.run_cli(
             "decision",
-            "third",
+            "third decision in chain",
             "--choice",
             "c",
             "--scope",

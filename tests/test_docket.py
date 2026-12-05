@@ -80,12 +80,18 @@ class CliTests(unittest.TestCase):
             (root / ".git").mkdir()
             result = run(root, "question", "Which database?")
             self.assertEqual(result.returncode, 0, result.stderr)
-            result = run(root, "claim", "Postgres is supported", "--state", "accepted")
+            result = run(
+                root, "claim", "Postgres is fully supported", "--state", "accepted", "--scope", "."
+            )
             self.assertIn("c1", result.stdout)
             result = run(
                 root,
                 "decision",
-                "Database",
+                "Database choice for storage",
+                "--scope",
+                ".",
+                "--cost",
+                "none",
                 "--choice",
                 "Postgres",
                 "--alternative",
@@ -107,7 +113,7 @@ class CliTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / ".git").mkdir()
-            run(root, "claim", "Premise", "--state", "accepted")
+            run(root, "claim", "Premise holds in production", "--state", "accepted", "--scope", ".")
             path = Path(run(root, "where").stdout.split()[0])
             lines = [json.loads(line) for line in path.read_text().splitlines()]
             lines[-1]["legacy"] = {"source_id": "d1"}
@@ -124,7 +130,7 @@ class CliTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / ".git").mkdir()
-            run(root, "claim", "Premise", "--state", "accepted")
+            run(root, "claim", "Premise holds in production", "--state", "accepted", "--scope", ".")
             path = Path(run(root, "where").stdout.split()[0])
             lines = [json.loads(line) for line in path.read_text().splitlines()]
             lines[-1]["migrated_from"] = "d17"
@@ -143,10 +149,18 @@ class CliTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / ".git").mkdir()
-            run(root, "claim", "Premise", "--state", "accepted")
+            run(root, "claim", "Premise holds in production", "--state", "accepted", "--scope", ".")
             data = json.loads(run(root, "list", "--json", "--fields", "id,kind,state,text").stdout)
             self.assertEqual(
-                data, [{"id": "c1", "kind": "claim", "state": "accepted", "text": "Premise"}]
+                data,
+                [
+                    {
+                        "id": "c1",
+                        "kind": "claim",
+                        "state": "accepted",
+                        "text": "Premise holds in production",
+                    }
+                ],
             )
             result = run(root, "list", "--json", "--fields", "id,nope")
             self.assertEqual(result.returncode, 2)
@@ -158,7 +172,9 @@ class CliTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / ".git").mkdir()
-            result = run(root, "claim", "bad", "--supports", "c99")
+            result = run(
+                root, "claim", "bad support reference here", "--supports", "c99", "--scope", "."
+            )
             self.assertEqual(result.returncode, 1)
             self.assertIn("unknown or later", result.stderr)
             ledger = root / ".docket" / "ledger.jsonl"
@@ -173,11 +189,12 @@ class CliTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / ".git").mkdir()
-            run(root, "claim", "One", "--state", "accepted")
-            run(root, "claim", "Two", "--state", "accepted")
-            run(root, "claim", "Three", "--state", "accepted")
+            run(root, "claim", "Claim number one holds", "--state", "accepted", "--scope", ".")
+            run(root, "claim", "Claim number two holds", "--state", "accepted", "--scope", ".")
+            run(root, "claim", "Claim number three holds", "--state", "accepted", "--scope", ".")
             result = run(
-                root, "decision", "Pick", "--choice", "A", "--depends-on", "c1",
+                root, "decision", "Pick one of three", "--choice", "A", "--depends-on", "c1",
+                "--scope", ".", "--cost", "none",
                 "--depends-on", "c2,c3", "--json",
             )  # fmt: skip
             self.assertEqual(result.returncode, 0, result.stderr)
@@ -197,11 +214,20 @@ class CliTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / ".git").mkdir()
-            result = run(root, "claim", "A claim", "--dry-run")
+            result = run(root, "claim", "A claim to dry run", "--dry-run", "--scope", ".")
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(json.loads(result.stdout)["id"], "c1")
             self.assertEqual(run(root, "list", "--json").stdout.strip(), "[]")
-            result = run(root, "claim", "Bad", "--supports", "c9", "--dry-run")
+            result = run(
+                root,
+                "claim",
+                "Bad claim with support",
+                "--supports",
+                "c9",
+                "--dry-run",
+                "--scope",
+                ".",
+            )
             self.assertEqual(result.returncode, 1)
             self.assertIn("unknown or later", result.stderr)
 
@@ -212,16 +238,31 @@ class CliTests(unittest.TestCase):
             batch = root / "batch.jsonl"
             lines = [
                 {"kind": "question", "text": "Which cache?"},
-                {"kind": "claim", "text": "Redis is already deployed", "state": "accepted"},
+                {
+                    "kind": "claim",
+                    "text": "Redis is already deployed",
+                    "state": "accepted",
+                    "scope": ".",
+                },
                 {
                     "kind": "decision",
                     "text": "Sessions live in Redis.",
                     "choice": "Redis",
                     "supports": [["@2"]],
                     "answers": ["@1"],
+                    "scope": ".",
+                    "cost": "none",
                 },
             ]
-            bad = [*lines, {"kind": "claim", "text": "Dangling", "supports": [["c99"]]}]
+            bad = [
+                *lines,
+                {
+                    "kind": "claim",
+                    "text": "Dangling claim with support",
+                    "supports": [["c99"]],
+                    "scope": ".",
+                },
+            ]
             batch.write_text("".join(json.dumps(line) + "\n" for line in bad))
             result = run(root, "record", str(batch))
             self.assertEqual(result.returncode, 1)
@@ -425,7 +466,16 @@ class GraphDispatchTests(unittest.TestCase):
             ledger.parent.mkdir()
             env = dict(os.environ, DOCKET_HOME=str(root / "global"), DOCKET_AUTHOR="test")
             subprocess.run(
-                [sys.executable, DOCKET, "claim", "Premise", "--state", "accepted"],
+                [
+                    sys.executable,
+                    DOCKET,
+                    "claim",
+                    "Premise holds in production",
+                    "--state",
+                    "accepted",
+                    "--scope",
+                    ".",
+                ],
                 cwd=root,
                 env=env,
                 check=True,
@@ -437,7 +487,11 @@ class GraphDispatchTests(unittest.TestCase):
                     sys.executable,
                     DOCKET,
                     "decision",
-                    "Choice",
+                    "Choice made for now",
+                    "--scope",
+                    ".",
+                    "--cost",
+                    "none",
                     "--choice",
                     "yes",
                     "--depends-on",
@@ -549,7 +603,7 @@ class AutoScopeTests(unittest.TestCase):
     def test_max_chars_is_checked_against_the_configured_minimum(self):
         with tempfile.TemporaryDirectory() as home:
             run(home, "init")
-            run(home, "claim", "A premise", "--state", "accepted")
+            run(home, "claim", "A premise holds here", "--state", "accepted", "--scope", ".")
             config = Path(home) / ".docket" / "config.toml"
             config.write_text("[budget]\nminimum = 2000\n", encoding="utf-8")
             rejected = run(home, "context", "--max-chars", "900")
@@ -593,7 +647,7 @@ class AutoScopeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as home:
             self._repo(home)
             (Path(home) / "tracked.py").write_text("x = 3\n", encoding="utf-8")
-            run(home, "claim", "A premise", "--scope", "tracked.py")
+            run(home, "claim", "A premise holds here", "--scope", "tracked.py")
             self.assertNotIn("# files:", run(home, "context", "--no-auto-scope").stdout)
             self.assertIn("# files:", run(home, "context").stdout)
 
@@ -601,7 +655,7 @@ class AutoScopeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as home:
             self._repo(home)
             (Path(home) / "tracked.py").write_text("x = 3\n", encoding="utf-8")
-            run(home, "claim", "A premise", "--scope", "tracked.py")
+            run(home, "claim", "A premise holds here", "--scope", "tracked.py")
             out = run(home, "context", "--auto-scope", "--file", "lib/given.py").stdout
             self.assertIn("lib/given.py", out)
             self.assertIn("tracked.py", out)
@@ -610,8 +664,18 @@ class AutoScopeTests(unittest.TestCase):
 class ShowAtTests(unittest.TestCase):
     def test_show_at_hides_a_later_supersession(self):
         with tempfile.TemporaryDirectory() as home:
-            run(home, "claim", "The cache is reliable", "--state", "accepted")
-            run(home, "claim", "Replace the premise", "--state", "accepted", "--supersedes", "c1")
+            run(home, "claim", "The cache is reliable", "--state", "accepted", "--scope", ".")
+            run(
+                home,
+                "claim",
+                "Replace the old premise",
+                "--state",
+                "accepted",
+                "--supersedes",
+                "c1",
+                "--scope",
+                ".",
+            )
             early = run(home, "show", "c1", "--at", "c1", "--json")
             now = run(home, "show", "c1", "--json")
         # Assert the exit code first. Before the flag exists argparse rejects
@@ -623,7 +687,7 @@ class ShowAtTests(unittest.TestCase):
 
     def test_show_at_rejects_an_unknown_baseline(self):
         with tempfile.TemporaryDirectory() as home:
-            run(home, "claim", "A premise", "--state", "accepted")
+            run(home, "claim", "A premise holds here", "--state", "accepted", "--scope", ".")
             result = run(home, "show", "c1", "--at", "c99", "--json")
         self.assertEqual(result.returncode, 1)
         self.assertIn("unknown record", result.stderr)
@@ -656,8 +720,8 @@ class ShowAtTests(unittest.TestCase):
 class ContextDeltaTests(unittest.TestCase):
     def test_since_prints_only_what_followed_the_baseline(self):
         with tempfile.TemporaryDirectory() as home:
-            run(home, "claim", "The first premise", "--state", "accepted")
-            run(home, "claim", "The second premise", "--state", "accepted")
+            run(home, "claim", "The very first premise", "--state", "accepted", "--scope", ".")
+            run(home, "claim", "The very second premise", "--state", "accepted", "--scope", ".")
             result = run(home, "context", "--since", "c1")
         self.assertEqual(result.returncode, 0)
         self.assertIn("since: c1", result.stdout)
@@ -666,7 +730,7 @@ class ContextDeltaTests(unittest.TestCase):
 
     def test_an_unknown_baseline_falls_back_to_a_full_briefing(self):
         with tempfile.TemporaryDirectory() as home:
-            run(home, "claim", "The first premise", "--state", "accepted")
+            run(home, "claim", "The very first premise", "--state", "accepted", "--scope", ".")
             result = run(home, "context", "--since", "c99")
         self.assertEqual(result.returncode, 0)
         self.assertIn("unknown or stale", result.stderr)
@@ -720,8 +784,8 @@ class ContextDeltaTests(unittest.TestCase):
     def test_a_record_that_changed_and_newly_owes_review_prints_once(self):
         with tempfile.TemporaryDirectory() as home:
             for args in (
-                ("claim", "Ground claim one holds", "--state", "accepted"),
-                ("claim", "Prerequisite claim two holds", "--state", "accepted"),
+                ("claim", "Ground claim one holds", "--state", "accepted", "--scope", "."),
+                ("claim", "Prerequisite claim two holds", "--state", "accepted", "--scope", "."),
                 (
                     "decision",
                     "We commit to option three for the stated reasons",
@@ -733,15 +797,19 @@ class ContextDeltaTests(unittest.TestCase):
                     "c2",
                     "--rationale",
                     "r",
+                    "--scope",
+                    ".",
+                    "--cost",
+                    "none",
                 ),
             ):
                 self.assertEqual(run(home, *args).returncode, 0)
             first = run(home, "context", "--all").stdout.splitlines()[0]
             token = first.split("latest: ")[1].split()[0]
             for args in (
-                ("claim", "Prerequisite claim two was wrong", "--state", "accepted")
+                ("claim", "Prerequisite claim two was wrong", "--state", "accepted", "--scope", ".")
                 + ("--supersedes", "c2", "--supersede-reason", "reverse"),
-                ("claim", "Ground claim one changed", "--state", "accepted")
+                ("claim", "Ground claim one changed", "--state", "accepted", "--scope", ".")
                 + ("--supersedes", "c1", "--supersede-reason", "revise"),
             ):
                 self.assertEqual(run(home, *args).returncode, 0)
@@ -792,7 +860,7 @@ class InitTests(unittest.TestCase):
 class CheckTests(unittest.TestCase):
     def test_check_passes_on_a_good_ledger(self):
         with tempfile.TemporaryDirectory() as home:
-            run(home, "claim", "A premise", "--state", "accepted")
+            run(home, "claim", "A premise holds here", "--state", "accepted", "--scope", ".")
             result = run(home, "check")
         self.assertEqual(result.returncode, 0)
         self.assertIn("1 record", result.stdout)
@@ -831,14 +899,14 @@ class RebaseCommandTests(unittest.TestCase):
             # (tests/test_docket.py:22, bin/docket:160), so .docket/ledger.jsonl
             # does not exist and read_text() raises.
             run(home, "init")
-            run(home, "claim", "Shared premise", "--state", "accepted")
+            run(home, "claim", "Shared premise holds here", "--state", "accepted", "--scope", ".")
             other = Path(home) / "other.jsonl"
             mine = (Path(home) / ".docket" / "ledger.jsonl").read_text()
             theirs = docket_cli.make_record(
                 "claim", "Their premise", state="accepted", author="t", record_id="c2"
             )
             other.write_text(mine + json.dumps(theirs) + "\n")
-            run(home, "claim", "My premise", "--state", "accepted")
+            run(home, "claim", "My premise holds here", "--state", "accepted", "--scope", ".")
             preview = run(home, "rebase", str(other), "--dry-run")
             self.assertIn("c2 -> c3", preview.stdout)
             before = (Path(home) / ".docket" / "ledger.jsonl").read_text()

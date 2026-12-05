@@ -374,7 +374,7 @@ class GitTests(unittest.TestCase):
         # After init: from Task 3 on, init registers the PATH form, and this
         # test must run this checkout's docket.
         self.git("config", "merge.docket.driver", f"{DOCKET} merge-driver %O %A %B")
-        self.docket("claim", "Shared", "--state", "accepted")
+        self.docket("claim", "Shared premise is recorded", "--state", "accepted", "--scope", ".")
         self.git("add", "-A")
         self.git("commit", "-qm", "base")
 
@@ -399,7 +399,7 @@ class GitTests(unittest.TestCase):
         )
 
     def record(self, text, message):
-        self.docket("claim", text, "--state", "accepted")
+        self.docket("claim", text, "--state", "accepted", "--scope", ".")
         self.git("commit", "-qam", message)
 
     def ledger(self):
@@ -410,65 +410,85 @@ class GitTests(unittest.TestCase):
 
     def test_merge_of_two_recording_branches_is_clean(self):
         self.git("checkout", "-qb", "topic")
-        self.record("Topic claim", "topic")
+        self.record("Topic claim is recorded", "topic")
         self.git("checkout", "-q", "main")
-        self.record("Main claim", "main")
+        self.record("Main claim is recorded", "main")
         self.assertEqual(self.git("merge", "-q", "--no-edit", "topic").returncode, 0)
-        self.assertEqual(self.texts(), ["Shared", "Main claim", "Topic claim"])
+        self.assertEqual(
+            self.texts(),
+            ["Shared premise is recorded", "Main claim is recorded", "Topic claim is recorded"],
+        )
         self.assertEqual(self.docket("check").returncode, 0)
 
     def test_repeated_merges_in_both_directions_never_duplicate(self):
         self.git("checkout", "-qb", "topic")
-        self.record("Topic one", "t1")
+        self.record("Topic one is recorded", "t1")
         self.git("checkout", "-q", "main")
-        self.record("Main one", "m1")
+        self.record("Main one is recorded", "m1")
         self.git("merge", "-q", "--no-edit", "topic")
         self.git("checkout", "-q", "topic")
         self.git("merge", "-q", "--no-edit", "main")
-        self.record("Topic two", "t2")
+        self.record("Topic two is recorded", "t2")
         self.git("checkout", "-q", "main")
         self.git("merge", "-q", "--no-edit", "topic")
         texts = self.texts()
         self.assertEqual(len(texts), len(set(texts)), texts)
-        self.assertEqual(set(texts), {"Shared", "Topic one", "Main one", "Topic two"})
+        self.assertEqual(
+            set(texts),
+            {
+                "Shared premise is recorded",
+                "Topic one is recorded",
+                "Main one is recorded",
+                "Topic two is recorded",
+            },
+        )
 
     def test_rebase_onto_a_recording_main_is_clean(self):
         self.git("checkout", "-qb", "topic")
-        self.record("Topic claim", "topic")
+        self.record("Topic claim is recorded", "topic")
         self.git("checkout", "-q", "main")
-        self.record("Main claim", "main")
+        self.record("Main claim is recorded", "main")
         self.git("checkout", "-q", "topic")
         self.assertEqual(self.git("rebase", "-q", "main").returncode, 0)
-        self.assertEqual(self.texts(), ["Shared", "Main claim", "Topic claim"])
+        self.assertEqual(
+            self.texts(),
+            ["Shared premise is recorded", "Main claim is recorded", "Topic claim is recorded"],
+        )
 
     def test_cherry_pick_appends_only_the_picked_commit(self):
         self.git("checkout", "-qb", "topic")
-        self.record("Topic one", "t1")
-        self.record("Topic two", "t2")
-        self.record("Topic three", "t3")
+        self.record("Topic one is recorded", "t1")
+        self.record("Topic two is recorded", "t2")
+        self.record("Topic three is recorded", "t3")
         picked = self.git("rev-parse", "HEAD~1").stdout.strip()
         self.git("checkout", "-q", "main")
-        self.record("Main claim", "main")
+        self.record("Main claim is recorded", "main")
         self.assertEqual(self.git("cherry-pick", picked).returncode, 0)
-        self.assertEqual(self.texts(), ["Shared", "Main claim", "Topic two"])
+        self.assertEqual(
+            self.texts(),
+            ["Shared premise is recorded", "Main claim is recorded", "Topic two is recorded"],
+        )
 
     def test_a_feature_include_follows_its_record_through_a_renumbering_merge(self):
         with (self.repo / ".gitattributes").open("a") as f:
             f.write(".docket/features.jsonl merge=docket\n")
         self.git("commit", "-qam", "attributes")
         self.git("checkout", "-qb", "topic")
-        self.docket("claim", "Topic claim", "--state", "accepted")
+        self.docket("claim", "Topic claim is recorded", "--state", "accepted", "--scope", ".")
         self.docket("feature", "start", "work", "--text", "Work", "--path", "src/**")
         self.docket("feature", "amend", "work", "--include", "c2")
         self.git("add", "-A")
         self.git("commit", "-qm", "topic")
         self.git("checkout", "-q", "main")
         self.docket("feature", "start", "other", "--text", "Other", "--path", "lib/**")
-        self.record("Main claim", "main")
+        self.record("Main claim is recorded", "main")
         self.git("add", "-A")
         self.git("commit", "-qm", "main feature")
         self.assertEqual(self.git("merge", "-q", "--no-edit", "topic").returncode, 0)
-        self.assertEqual(self.texts(), ["Shared", "Main claim", "Topic claim"])
+        self.assertEqual(
+            self.texts(),
+            ["Shared premise is recorded", "Main claim is recorded", "Topic claim is recorded"],
+        )
         check = subprocess.run(
             [DOCKET, "check"], cwd=self.repo, env=self.env, capture_output=True, text=True
         )
@@ -484,9 +504,9 @@ class GitTests(unittest.TestCase):
         # ("lacks command line") instead of reporting a conflict.
         self.git("config", "--remove-section", "merge.docket", check=False)
         self.git("checkout", "-qb", "topic")
-        self.record("Topic claim", "topic")
+        self.record("Topic claim is recorded", "topic")
         self.git("checkout", "-q", "main")
-        self.record("Main claim", "main")
+        self.record("Main claim is recorded", "main")
         self.assertNotEqual(self.git("merge", "--no-edit", "topic", check=False).returncode, 0)
         text = (self.repo / ".docket" / "ledger.jsonl").read_text(encoding="utf-8")
         self.assertIn("<<<<<<<", text)
@@ -494,11 +514,20 @@ class GitTests(unittest.TestCase):
     def diverge(self):
         """topic records two linked claims; main records one, after the fork."""
         self.git("checkout", "-qb", "topic")
-        self.record("Topic one", "t1")
-        self.docket("claim", "Topic two", "--state", "accepted", "--supports", "c2")
+        self.record("Topic one is recorded", "t1")
+        self.docket(
+            "claim",
+            "Topic two is recorded",
+            "--state",
+            "accepted",
+            "--supports",
+            "c2",
+            "--scope",
+            ".",
+        )
         self.git("commit", "-qam", "t2")
         self.git("checkout", "-q", "main")
-        self.record("Main claim", "main")
+        self.record("Main claim is recorded", "main")
         self.git("checkout", "-q", "topic")
 
     def pairs(self):
@@ -509,7 +538,12 @@ class GitTests(unittest.TestCase):
         self.assertEqual(self.git("merge", "-q", "--no-edit", "main").returncode, 0)
         self.assertEqual(
             self.pairs(),
-            [("c1", "Shared"), ("c2", "Main claim"), ("c3", "Topic one"), ("c4", "Topic two")],
+            [
+                ("c1", "Shared premise is recorded"),
+                ("c2", "Main claim is recorded"),
+                ("c3", "Topic one is recorded"),
+                ("c4", "Topic two is recorded"),
+            ],
         )
         self.assertEqual(self.ledger()[3]["supports"], [["c3"]])
         self.assertEqual(self.docket("check").returncode, 0)
@@ -520,7 +554,12 @@ class GitTests(unittest.TestCase):
         self.assertEqual(self.git("merge", "-q", "--no-edit", "topic").returncode, 0)
         self.assertEqual(
             self.pairs(),
-            [("c1", "Shared"), ("c2", "Main claim"), ("c3", "Topic one"), ("c4", "Topic two")],
+            [
+                ("c1", "Shared premise is recorded"),
+                ("c2", "Main claim is recorded"),
+                ("c3", "Topic one is recorded"),
+                ("c4", "Topic two is recorded"),
+            ],
         )
         self.assertEqual(self.ledger()[3]["supports"], [["c3"]])
 
@@ -528,17 +567,17 @@ class GitTests(unittest.TestCase):
         self.diverge()
         self.git("merge", "-q", "--no-edit", "main")
         self.git("checkout", "-q", "main")
-        self.record("Main later", "main2")
+        self.record("Main later is recorded", "main2")
         self.git("checkout", "-q", "topic")
         self.assertEqual(self.git("merge", "-q", "--no-edit", "main").returncode, 0)
         self.assertEqual(
             self.pairs(),
             [
-                ("c1", "Shared"),
-                ("c2", "Main claim"),
-                ("c3", "Main later"),
-                ("c4", "Topic one"),
-                ("c5", "Topic two"),
+                ("c1", "Shared premise is recorded"),
+                ("c2", "Main claim is recorded"),
+                ("c3", "Main later is recorded"),
+                ("c4", "Topic one is recorded"),
+                ("c5", "Topic two is recorded"),
             ],
         )
         self.assertEqual(self.ledger()[4]["supports"], [["c4"]])
@@ -551,12 +590,15 @@ class GitTests(unittest.TestCase):
     def test_without_a_default_branch_the_current_side_keeps_its_ids(self):
         self.git("branch", "-m", "main", "trunk")
         self.git("checkout", "-qb", "topic")
-        self.record("Topic claim", "topic")
+        self.record("Topic claim is recorded", "topic")
         self.git("checkout", "-q", "trunk")
-        self.record("Trunk claim", "trunk")
+        self.record("Trunk claim is recorded", "trunk")
         self.git("checkout", "-q", "topic")
         self.assertEqual(self.git("merge", "-q", "--no-edit", "trunk").returncode, 0)
-        self.assertEqual(self.texts(), ["Shared", "Topic claim", "Trunk claim"])
+        self.assertEqual(
+            self.texts(),
+            ["Shared premise is recorded", "Topic claim is recorded", "Trunk claim is recorded"],
+        )
 
     def use_features(self):
         with (self.repo / ".gitattributes").open("a") as f:

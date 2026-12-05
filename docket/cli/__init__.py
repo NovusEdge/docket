@@ -59,7 +59,8 @@ def _add_shared_args(p: argparse.ArgumentParser, kind: str) -> None:
         action="append",
         default=[],
         metavar="PATH",
-        help="file, directory/ or glob this record governs; repeat for more",
+        help="file, directory/ or glob this record governs; repeat or comma-list for more; "
+        ". for the whole repository",
     )
     p.add_argument("--rationale", default="", help="why, when the text does not already say")
     p.add_argument(
@@ -107,7 +108,9 @@ def _add_shared_args(p: argparse.ArgumentParser, kind: str) -> None:
         help='a URL or path, or a JSON object {"ref":..,"checked_at":..,"commit":..}; repeat',
     )
     p.add_argument("--revisit", default="", help="the condition that should reopen this")
-    p.add_argument("--cost", default="", help="what breaks, or must be redone, if this is wrong")
+    p.add_argument(
+        "--cost", default="", help="what breaks if this is wrong; none when reversal costs nothing"
+    )
     p.add_argument("--pin", action="store_true", help="always include it in the briefing")
     p.add_argument(
         "--dry-run", action="store_true", help="validate and print the record; write nothing"

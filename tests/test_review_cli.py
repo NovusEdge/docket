@@ -25,8 +25,17 @@ class SupersedeReasonCommandTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.cwd = self.tmp.name
         for args in (
-            ("claim", "Writes are durable.", "--state", "accepted"),
-            ("claim", "The queue is safe.", "--state", "accepted", "--supports", "c1"),
+            ("claim", "Writes are always durable.", "--state", "accepted", "--scope", "."),
+            (
+                "claim",
+                "The queue is always safe.",
+                "--state",
+                "accepted",
+                "--supports",
+                "c1",
+                "--scope",
+                ".",
+            ),
         ):
             out = run(self.cwd, *args)
             self.assertEqual(out.returncode, 0, out.stderr)
@@ -48,6 +57,8 @@ class SupersedeReasonCommandTests(unittest.TestCase):
             "accepted",
             "--supersedes",
             "c1",
+            "--scope",
+            ".",
             *extra,
         )
 
@@ -70,7 +81,15 @@ class SupersedeReasonCommandTests(unittest.TestCase):
         self.assertNotIn("recorded as revise", out.stderr)
 
     def test_a_reason_without_supersedes_is_refused(self):
-        out = run(self.cwd, "claim", "Another claim.", "--supersede-reason", "restate")
+        out = run(
+            self.cwd,
+            "claim",
+            "Another claim is made.",
+            "--supersede-reason",
+            "restate",
+            "--scope",
+            ".",
+        )
         self.assertEqual(out.returncode, 1)
         self.assertIn("--supersede-reason needs --supersedes", out.stderr)
 
@@ -102,7 +121,17 @@ class SupersedeReasonCommandTests(unittest.TestCase):
         return next((Path(self.cwd) / "global").rglob("ledger.jsonl"))
 
     def test_a_record_owing_only_flagged_grounds_is_refused(self):
-        run(self.cwd, "claim", "The service is safe.", "--state", "accepted", "--supports", "c2")
+        run(
+            self.cwd,
+            "claim",
+            "The service is safe.",
+            "--state",
+            "accepted",
+            "--supports",
+            "c2",
+            "--scope",
+            ".",
+        )
         self.supersede()
         path = self.ledger_path()
         before = path.read_text()
@@ -114,10 +143,28 @@ class SupersedeReasonCommandTests(unittest.TestCase):
         self.assertEqual(path.read_text(), before)
 
     def test_review_pins_only_the_grounds_the_record_owns(self):
-        run(self.cwd, "claim", "Replication is on.", "--state", "accepted")
-        run(self.cwd, "claim", "The service is safe.", "--state", "accepted", "--supports", "c2")
+        run(self.cwd, "claim", "Replication is turned on.", "--state", "accepted", "--scope", ".")
+        run(
+            self.cwd,
+            "claim",
+            "The service is safe.",
+            "--state",
+            "accepted",
+            "--supports",
+            "c2",
+            "--scope",
+            ".",
+        )
         out = run(
-            self.cwd, "claim", "Failover works.", "--state", "accepted", "--supports", "c3,c4"
+            self.cwd,
+            "claim",
+            "Failover works as designed.",
+            "--state",
+            "accepted",
+            "--supports",
+            "c3,c4",
+            "--scope",
+            ".",
         )
         self.assertEqual(out.returncode, 0, out.stderr)
         out = run(
@@ -130,6 +177,8 @@ class SupersedeReasonCommandTests(unittest.TestCase):
             "c3",
             "--supersede-reason",
             "revise",
+            "--scope",
+            ".",
         )
         self.assertEqual(out.returncode, 0, out.stderr)
         self.supersede()

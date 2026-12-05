@@ -199,7 +199,14 @@ class FeatureCheckTests(FeatureCliTests):
 
     def cited_store(self, key=None):
         self.run_cli(
-            "claim", "Premise one", "--state", "accepted", "--scope", "a/**", "--cost", "none"
+            "claim",
+            "Premise number one holds",
+            "--state",
+            "accepted",
+            "--scope",
+            "a/**",
+            "--cost",
+            "none",
         )
         self.run_cli("feature", "start", "one", "--text", "t", "--path", "a/**")
         self.run_cli("feature", "amend", "one", "--include", "c1")
@@ -368,12 +375,16 @@ class FeatureBlockedTests(FeatureCliTests):
             check=True,
             capture_output=True,
         )
-        self.run_cli("claim", "a premise", "--state", "disputed", "--scope", "installer/**")
+        self.run_cli(
+            "claim", "a disputed premise holds", "--state", "disputed", "--scope", "installer/**"
+        )
         self.run_cli(
             "decision",
-            "pick one",
+            "pick one of the options",
             "--choice",
             "this",
+            "--cost",
+            "none",
             "--scope",
             "installer/**",
             "--depends-on",
@@ -397,13 +408,13 @@ class FeatureVerificationTests(FeatureCloseTests):
     def test_done_lists_claims_the_change_set_touched(self):
         self.run_cli(
             "claim",
-            "planner writes plugins/",
+            "planner writes plugins/ files",
             "--state",
             "accepted",
             "--scope",
             "installer/planner.go",
         )
-        self.run_cli("claim", "graph sorts roots", "--state", "accepted", "--scope", "graph/**")
+        self.run_cli("claim", "graph sorts its roots", "--state", "accepted", "--scope", "graph/**")
         self.run_cli("feature", "start", "one", "--text", "t", "--path", "installer/**")
         self.commit("installer/planner.go")
         _, out = self.run_cli("feature", "done", "one")
@@ -413,7 +424,7 @@ class FeatureVerificationTests(FeatureCloseTests):
     def test_a_failed_claim_prints_the_command_and_writes_no_ledger_record(self):
         self.run_cli(
             "claim",
-            "planner writes plugins/",
+            "planner writes plugins/ files",
             "--state",
             "accepted",
             "--scope",
@@ -430,7 +441,7 @@ class FeatureVerificationTests(FeatureCloseTests):
     def test_verdicts_are_recorded_in_the_done_event(self):
         self.run_cli(
             "claim",
-            "planner writes plugins/",
+            "planner writes plugins/ files",
             "--state",
             "accepted",
             "--scope",
@@ -447,7 +458,7 @@ class FeatureVerificationTests(FeatureCloseTests):
     def test_a_claim_with_no_verdict_is_recorded_as_unanswered(self):
         self.run_cli(
             "claim",
-            "planner writes plugins/",
+            "planner writes plugins/ files",
             "--state",
             "accepted",
             "--scope",
@@ -557,7 +568,16 @@ class FeatureRemapTests(FeatureCliTests):
     def test_rebase_emits_the_id_map_remap_consumes(self):
         import json
 
-        self.run_cli("claim", "mine", "--state", "accepted", "--scope", "a/**", "--cost", "none")
+        self.run_cli(
+            "claim",
+            "mine is the record",
+            "--state",
+            "accepted",
+            "--scope",
+            "a/**",
+            "--cost",
+            "none",
+        )
         other = self.root / "other.jsonl"
         theirs = json.loads((self.root / ".docket" / "ledger.jsonl").read_text().splitlines()[0])
         theirs["text"] = "theirs"
@@ -574,7 +594,16 @@ class FeatureRemapTests(FeatureCliTests):
 
     def test_rebase_with_no_tail_writes_no_map(self):
         source = self.root / ".docket" / "ledger.jsonl"
-        self.run_cli("claim", "mine", "--state", "accepted", "--scope", "a/**", "--cost", "none")
+        self.run_cli(
+            "claim",
+            "mine is the record",
+            "--state",
+            "accepted",
+            "--scope",
+            "a/**",
+            "--cost",
+            "none",
+        )
         same = self.root / "same.jsonl"
         same.write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
         mapfile = self.root / "map.json"

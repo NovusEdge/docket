@@ -251,8 +251,10 @@ class GoverningRecordTests(unittest.TestCase):
 
     def record(self, text, *scopes, extra=()):
         command = [sys.executable, str(DOCKET), "decision", text, "--choice", "c", "--json"]
-        for scope in scopes:
+        for scope in scopes or (".",):
             command += ["--scope", scope]
+        if "--cost" not in extra:
+            command += ["--cost", "none"]
         done = subprocess.run(
             [*command, *extra], cwd=self.project, env=self.env, capture_output=True, text=True
         )
@@ -275,39 +277,41 @@ class GoverningRecordTests(unittest.TestCase):
         return json.loads(done.stdout)["hookSpecificOutput"] if done.stdout.strip() else None
 
     def test_an_exact_scope_surfaces_without_deciding_permission(self):
-        ident = self.record("Cache in redis", "src/cache.py")
+        ident = self.record("Cache entries live in redis", "src/cache.py")
         out = self.run_hook("src/cache.py")
         self.assertEqual(out["hookEventName"], "PreToolUse")
         self.assertNotIn("permissionDecision", out)
         self.assertIn(f"{ident} decision adopted", out["additionalContext"])
-        self.assertIn("Cache in redis", out["additionalContext"])
+        self.assertIn("Cache entries live in redis", out["additionalContext"])
         self.assertIn("docket show", out["additionalContext"])
 
     def test_an_absolute_path_matches_the_relative_scope(self):
-        self.record("Cache in redis", "src/cache.py")
+        self.record("Cache entries live in redis", "src/cache.py")
         self.assertIsNotNone(self.run_hook(str(self.project / "src" / "cache.py")))
 
     def test_a_narrow_directory_scope_covers_its_files(self):
-        self.record("Web only", "docket/web/**")
-        self.record("Slash form", "docket/construct/")
+        self.record("Web code only applies here", "docket/web/**")
+        self.record("The slash form applies", "docket/construct/")
         self.assertIsNotNone(self.run_hook("docket/web/app/x.py"))
         self.assertIsNotNone(self.run_hook("docket/construct/run.py"))
 
     def test_a_top_level_directory_scope_is_package_wide_and_stays_quiet(self):
-        self.record("Everything in docs", "docs/**")
-        self.record("Everything in hooks", "hooks/")
+        self.record("Everything in docs applies", "docs/**")
+        self.record("Everything in hooks applies", "hooks/")
         self.assertIsNone(self.run_hook("docs/a.md"))
         self.assertIsNone(self.run_hook("hooks/x.py"))
 
     def test_a_glob_or_unrelated_path_stays_quiet(self):
-        self.record("Any python", "src/*.py")
-        self.record("Other file", "src/other.py")
+        self.record("Any python file applies", "src/*.py")
+        self.record("Some other file applies", "src/other.py")
         self.assertIsNone(self.run_hook("src/cache.py"))
 
     def test_a_retired_record_is_left_out(self):
-        old = self.record("Old", "src/cache.py")
+        old = self.record("The old caching rule applies", "src/cache.py")
         new = self.record(
-            "New", "src/cache.py", extra=("--supersedes", old, "--supersede-reason", "revise")
+            "The new caching rule applies",
+            "src/cache.py",
+            extra=("--supersedes", old, "--supersede-reason", "revise"),
         )
         context = self.run_hook("src/cache.py")["additionalContext"]
         self.assertIn(new, context)
@@ -315,17 +319,17 @@ class GoverningRecordTests(unittest.TestCase):
 
     def test_the_list_is_capped_and_says_so(self):
         for n in range(11):
-            self.record(f"Rule {n}", "src/cache.py")
+            self.record(f"Rule number {n} applies here", "src/cache.py")
         context = self.run_hook("src/cache.py")["additionalContext"]
         self.assertLessEqual(len(context.splitlines()), 10)
         self.assertIn("more", context)
 
     def test_a_long_headline_is_clipped(self):
-        self.record("x" * 400, "src/cache.py")
+        self.record(" ".join(["word"] * 100), "src/cache.py")
         self.assertLess(len(self.run_hook("src/cache.py")["additionalContext"]), 400)
 
     def test_a_file_surfaces_once_per_session(self):
-        self.record("Cache in redis", "src/cache.py")
+        self.record("Cache entries live in redis", "src/cache.py")
         self.assertIsNotNone(self.run_hook("src/cache.py"))
         self.assertIsNone(self.run_hook("src/cache.py"))
         self.assertIsNone(self.run_hook(str(self.project / "src" / "cache.py")))
@@ -333,19 +337,19 @@ class GoverningRecordTests(unittest.TestCase):
         self.assertIsNotNone(self.run_hook("src/cache.py", env=other))
 
     def test_state_lives_outside_the_repository(self):
-        self.record("Cache in redis", "src/cache.py")
+        self.record("Cache entries live in redis", "src/cache.py")
         self.run_hook("src/cache.py")
         self.assertTrue(any(self.state.rglob("*sess-1*")))
         self.assertFalse(any(p.name.startswith("sess") for p in self.project.rglob("*")))
 
     def test_the_payload_session_id_dedupes_without_an_environment_variable(self):
-        self.record("Cache in redis", "src/cache.py")
+        self.record("Cache entries live in redis", "src/cache.py")
         env = {k: v for k, v in self.env.items() if k not in SESSION_VARS}
         self.assertIsNotNone(self.run_hook("src/cache.py", env=env, session="from-payload"))
         self.assertIsNone(self.run_hook("src/cache.py", env=env, session="from-payload"))
 
     def test_without_a_session_every_edit_surfaces(self):
-        self.record("Cache in redis", "src/cache.py")
+        self.record("Cache entries live in redis", "src/cache.py")
         env = {k: v for k, v in self.env.items() if k not in SESSION_VARS}
         self.assertIsNotNone(self.run_hook("src/cache.py", env=env))
         self.assertIsNotNone(self.run_hook("src/cache.py", env=env))
@@ -361,7 +365,7 @@ class GoverningRecordTests(unittest.TestCase):
             self.assertIn(word, out["additionalContext"])
 
     def test_bash_gets_no_record_context(self):
-        self.record("Cache in redis", "src/cache.py")
+        self.record("Cache entries live in redis", "src/cache.py")
         payload = json.dumps(
             {
                 "tool_name": "Bash",
@@ -467,7 +471,16 @@ class FeatureNudgeTests(unittest.TestCase):
 
     def test_it_joins_the_governing_records_on_the_same_edit(self):
         recorded = subprocess.run(
-            [sys.executable, str(DOCKET), "decision", "Rule", "--choice", "c"]
+            [
+                sys.executable,
+                str(DOCKET),
+                "decision",
+                "Rule number one applies",
+                "--choice",
+                "c",
+                "--cost",
+                "none",
+            ]
             + ["--scope", "src/core/x.py"],
             cwd=self.project,
             env=self.env,

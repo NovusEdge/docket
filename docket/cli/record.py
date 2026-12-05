@@ -5,7 +5,13 @@ from typing import Any
 
 from docket import env
 from docket.ledger import LedgerError, append, append_many, make_record, reasoning_hints
-from docket.recording import normalize_batch_line
+from docket.recording import (
+    check_headline,
+    normalize_batch_line,
+    require_stated,
+    resolve_cost,
+    resolve_scope,
+)
 
 # The fields a batch line may set. author, session and branch come from the
 # environment, as they do for a single record; id is allocated under the lock.
@@ -67,14 +73,26 @@ def _shared_fields(args: argparse.Namespace) -> dict:
     }
 
 
-def _report(entries: list[dict[str, Any]], *, as_json: bool, dry_run: bool) -> None:
-    for entry in entries:
+def _apply_rules(kind: str, text: Any, fields: dict[str, Any]) -> frozenset[str]:
+    """Resolve the escapes in place, enforce the rules, and return the stated fields."""
+    fields["scope"], scope_stated = resolve_scope(fields.get("scope") or [])
+    fields["cost_if_wrong"], cost_stated = resolve_cost(fields.get("cost_if_wrong", ""))
+    if isinstance(text, str):
+        check_headline(kind, text)
+    require_stated(kind, scope_stated=scope_stated, cost_stated=cost_stated)
+    return frozenset(name for name, ok in (("scope", scope_stated), ("cost", cost_stated)) if ok)
+
+
+def _report(
+    entries: list[dict[str, Any]], stated: list[frozenset[str]], *, as_json: bool, dry_run: bool
+) -> None:
+    for entry, given in zip(entries, stated, strict=True):
         if as_json or dry_run:
             print(json.dumps(entry, ensure_ascii=False))
         else:
             print(f"{entry['id']}  {entry['state']}  {entry['text']}")
         # Hints go to stderr so a caller piping the record line is unaffected.
-        for hint in reasoning_hints(entry):
+        for hint in reasoning_hints(entry, given):
             print(f"docket: {entry['id']}: {hint}", file=sys.stderr)
         if entry["supersedes"] and "supersede_reason" not in entry and entry["kind"] != "question":
             print(
@@ -105,17 +123,18 @@ def _append_cli(kind: str, args: argparse.Namespace) -> int:
             )
         elif kind == "claim":
             fields["state"] = args.state
+        stated = _apply_rules(kind, args.text, fields)
         entry = make_record(kind, args.text, **fields)
         entry["id"] = ""
         entry = append(env.ledger_path(), entry, dry_run=args.dry_run)
     except (LedgerError, OSError, json.JSONDecodeError) as exc:
         print(str(exc), file=sys.stderr)
         return 1
-    _report([entry], as_json=args.json, dry_run=args.dry_run)
+    _report([entry], [stated], as_json=args.json, dry_run=args.dry_run)
     return 0
 
 
-def _batch_record(line_number: int, value: Any) -> dict[str, Any]:
+def _batch_record(line_number: int, value: Any) -> tuple[dict[str, Any], frozenset[str]]:
     from docket.ledger import parse_evidence
 
     where = f"docket: line {line_number}"
@@ -135,13 +154,14 @@ def _batch_record(line_number: int, value: Any) -> dict[str, Any]:
     ]
     fields.update(_provenance())
     try:
+        stated = _apply_rules(str(value.get("kind", "")), value.get("text", ""), fields)
         # make_record checks shape only; relation targets, @N included, are
         # resolved and checked by append_many against the ledger.
         record = make_record(str(value.get("kind", "")), value.get("text", ""), **fields)
     except (LedgerError, TypeError) as exc:
         raise LedgerError(f"{where}: {str(exc).removeprefix('docket: ')}") from exc
     record["id"] = ""
-    return record
+    return record, stated
 
 
 def cmd_record(args: argparse.Namespace) -> int:
@@ -151,7 +171,7 @@ def cmd_record(args: argparse.Namespace) -> int:
         else:
             with open(args.file, encoding="utf-8") as handle:
                 text = handle.read()
-        records = []
+        records, stated = [], []
         for number, line in enumerate(text.split("\n"), 1):
             if not line.strip():
                 continue
@@ -159,14 +179,16 @@ def cmd_record(args: argparse.Namespace) -> int:
                 value = json.loads(line)
             except json.JSONDecodeError as exc:
                 raise LedgerError(f"docket: line {number}: invalid JSON: {exc.msg}") from exc
-            records.append(_batch_record(number, value))
+            record, given = _batch_record(number, value)
+            records.append(record)
+            stated.append(given)
         if not records:
             raise LedgerError("docket: record: no records in the input")
         written = append_many(env.ledger_path(), records, dry_run=args.dry_run)
     except (LedgerError, OSError) as exc:
         print(str(exc), file=sys.stderr)
         return 1
-    _report(written, as_json=args.json, dry_run=args.dry_run)
+    _report(written, stated, as_json=args.json, dry_run=args.dry_run)
     return 0
 
 

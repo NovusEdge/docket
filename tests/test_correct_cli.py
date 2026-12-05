@@ -36,6 +36,8 @@ class CorrectCommandTests(unittest.TestCase):
             "Redis",
             "--scope",
             "lib/cache.py",
+            "--cost",
+            "none",
         )
         self.assertEqual(out.returncode, 0, out.stderr)
 
@@ -110,7 +112,7 @@ class CorrectCommandTests(unittest.TestCase):
         self.assertNotIn("corrections", self.show("d1"))
 
     def test_decision_only_field_is_refused_on_a_claim(self):
-        run(self.cwd, "claim", "Writes are durable.")
+        run(self.cwd, "claim", "Writes are always durable.", "--scope", ".")
         out = run(self.cwd, "correct", "c1", "--alternative", "x")
         self.assertEqual(out.returncode, 1)
         self.assertIn("decision-only field", out.stderr)
@@ -151,7 +153,7 @@ class CorrectCommandTests(unittest.TestCase):
         self.assertIn("Corrections: d1.1, d1.2", out.stdout)
 
     def test_show_at_a_point_before_the_correction(self):
-        run(self.cwd, "claim", "Writes are durable.")
+        run(self.cwd, "claim", "Writes are always durable.", "--scope", ".")
         run(self.cwd, "correct", "d1", "--scope", "a.py")
         self.assertEqual(self.show("d1")["scope"], ["a.py"])
         out = run(self.cwd, "show", "d1", "--json", "--at", "c1")
@@ -169,7 +171,17 @@ class ContextCmdTests(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_context_since_a_correction_token_reports_no_change(self):
-        out = run(self.cwd, "decision", "The cache lives in Redis.", "--choice", "Redis")
+        out = run(
+            self.cwd,
+            "decision",
+            "The cache lives in Redis.",
+            "--choice",
+            "Redis",
+            "--scope",
+            ".",
+            "--cost",
+            "none",
+        )
         self.assertEqual(out.returncode, 0, out.stderr)
         out = run(self.cwd, "correct", "d1", "--scope", "docket/cache.py")
         self.assertEqual(out.returncode, 0, out.stderr)
@@ -206,7 +218,17 @@ class CheckTests(unittest.TestCase):
             cwd=self.cwd,
             check=True,
         )
-        run(self.cwd, "decision", "The cache lives in Redis.", "--choice", "Redis")
+        run(
+            self.cwd,
+            "decision",
+            "The cache lives in Redis.",
+            "--choice",
+            "Redis",
+            "--scope",
+            ".",
+            "--cost",
+            "none",
+        )
         run(self.cwd, "correct", "d1", "--scope", "a.py")
         self.path = Path(run(self.cwd, "where").stdout.split("  (")[0])
 

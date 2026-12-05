@@ -249,9 +249,9 @@ class WebCliTests(unittest.TestCase):
         env = {**os.environ, "DOCKET_NO_UPDATE_CHECK": "1", "DOCKET_HOME": str(self.root / "home")}
         docket = [sys.executable, str(ROOT / "bin" / "docket")]
         for text, link, scope in (
-            ("a", [], "src/a.py"),
-            ("b", ["--supports", "c1"], "src/b.py"),
-            ("c", ["--supports", "c2"], "docs/x.md"),
+            ("node a is first", [], "src/a.py"),
+            ("node b is second", ["--supports", "c1"], "src/b.py"),
+            ("node c is third", ["--supports", "c2"], "docs/x.md"),
         ):
             subprocess.run(
                 [*docket, "claim", text, "--scope", scope, *link],
