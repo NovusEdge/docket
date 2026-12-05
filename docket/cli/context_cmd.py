@@ -177,7 +177,7 @@ def _hook_payload() -> dict | None:
         if stream is None or stream.isatty():
             return None
         value = json.loads(stream.read() or "null")
-    except (ValueError, OSError):
+    except (ValueError, OSError, RecursionError):
         return None
     return value if isinstance(value, dict) else None
 
@@ -185,9 +185,9 @@ def _hook_payload() -> dict | None:
 def _after_briefing(payload: dict) -> None:
     # Runs after the briefing printed, and swallows everything: a nonzero exit
     # would make Claude Code drop the briefing.
-    from docket import hook_state
-
     try:
+        from docket import hook_state
+
         if payload.get("source") in ("compact", "clear"):
             key = hook_state.session_key(payload)
             if key:
@@ -199,7 +199,8 @@ def _after_briefing(payload: dict) -> None:
 
 def cmd_context(args: argparse.Namespace) -> int:
     payload = _hook_payload() if getattr(args, "from_hook", False) else None
-    status = _run_context(args, read_time=payload is not None and not hooks_off())
+    task_scoped = bool(args.query or args.file or args.all_records)
+    status = _run_context(args, read_time=payload is not None and not hooks_off() and not task_scoped)
     if payload is not None:
         sys.stdout.flush()
         _after_briefing(payload)

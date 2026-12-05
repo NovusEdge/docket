@@ -384,13 +384,17 @@ def governing_context(payload: dict) -> str:
     fresh = [e for e in sorted(hits, key=lambda e: not _exact(e, rel)) if e["id"] not in shown]
     printed = fresh[:SHOWN]
     if state:
-        created = not state.exists()
-        if printed:
-            hook_state.mark_shown(state, [e["id"] for e in printed], rel)
-        if len(fresh) <= SHOWN:
-            hook_state.mark_file_done(state, rel, stamp)
-        if created:
-            hook_state.sweep()
+        # An unwritable state directory costs the dedupe, never the records.
+        try:
+            created = not state.exists()
+            if printed:
+                hook_state.mark_shown(state, [e["id"] for e in printed], rel)
+            if len(fresh) <= SHOWN:
+                hook_state.mark_file_done(state, rel, stamp)
+            if created:
+                hook_state.sweep()
+        except OSError:
+            pass
     if not printed:
         return ""
     lines = [f"Recorded decisions govern {value}; read one with `docket show ID`:"]

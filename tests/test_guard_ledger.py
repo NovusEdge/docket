@@ -285,6 +285,14 @@ class GoverningRecordTests(unittest.TestCase):
         self.assertIn(f"{ident} decision adopted", context)
         self.assertIn("choice: Redis with a one hour TTL", context)
 
+    def test_an_unwritable_state_directory_still_returns_the_records(self):
+        blocker = self.state.parent / "blocker"
+        blocker.write_text("a file where a directory should be")
+        env = {**self.env, "XDG_STATE_HOME": str(blocker)}
+        ident = self.record("Cache entries live in redis", "src/cache.py")
+        context = self.run_hook("src/cache.py", tool="Read", env=env, session="s9")["additionalContext"]
+        self.assertIn(ident, context)
+
     def test_a_record_shown_on_read_is_not_repeated_on_edit(self):
         self.record("Cache entries live in redis", "src/cache.py")
         self.assertIsNotNone(self.run_hook("src/cache.py", tool="Read"))

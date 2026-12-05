@@ -59,6 +59,18 @@ class FromHookTests(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertIn("Which cache", done.stdout)
 
+    def test_an_explicit_scope_keeps_the_full_index(self):
+        (self.root / "cache.py").write_text("")
+        self.cli("decision", "Cache entries live in redis", "--choice", "c", "--cost", "none",
+                 "--scope", "cache.py")
+        payload = json.dumps({"session_id": "s1", "source": "startup"})
+        hooked = self.cli("context", "--from-hook", stdin=payload)
+        self.assertIn("# shown when", hooked.stdout)
+        for flag in (("--all",), ("--query", "cache"), ("--file", "x.py")):
+            done = self.cli("context", "--from-hook", *flag, stdin=payload)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            self.assertNotIn("# shown when", done.stdout, flag)
+
     def test_a_terminal_on_stdin_is_not_read(self):
         import pty
 
