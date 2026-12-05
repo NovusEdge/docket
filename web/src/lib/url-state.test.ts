@@ -32,3 +32,9 @@ test('a state with nothing missing comes back unchanged', () => {
   const s = { ...DEFAULT_STATE, selected: 'd1' }
   expect(dropMissing(s, ix)).toBe(s)
 })
+
+test('links written before this pass still open', () => {
+  expect(parseState('?view=graph&selected=d1&lineage=d1&hide=claim,retired&dir=DOWN&unknown=1')).toEqual({
+    view: 'graph', lineage: 'd1', dir: 'DOWN', selected: 'd1', hidden: new Set(['claim', 'retired']),
+  })
+})

@@ -24,6 +24,8 @@ export function TimelineView({ ix, rows, state, fresh, filter, onSelect }: ViewP
   const pills = focus ? offscreenPills(ix, focus, centre, view.top + 10, view.bottom - 10) : null
   const t = filter.trim().toLowerCase()
   const branchLabels = useMemo(() => branchRuns(rows, lanes.lane), [rows, lanes])
+  // One tab stop for the whole list: the open record, else the first row.
+  const tabStopId = rows.some(r => r.id === state.selected) ? state.selected : rows[0]?.id
   const centreRef = useRef(centre)
   centreRef.current = centre
 
@@ -81,7 +83,7 @@ export function TimelineView({ ix, rows, state, fresh, filter, onSelect }: ViewP
                   key={record.id} ix={ix} record={record} gutter={gutter} width={width}
                   branchLabel={branchLabels.get(record.id)}
                   selected={state.selected === record.id} related={related.has(record.id)}
-                  fresh={fresh.has(record.id)} needle={t}
+                  fresh={fresh.has(record.id)} needle={t} tabStop={record.id === tabStopId}
                   onSelect={onSelect} onHover={setHover}
                 />
               ))}
@@ -107,7 +109,7 @@ function branchRuns(rows: DocketRecord[], lane: Map<string, number>) {
   return labels
 }
 
-const Row = memo(function Row({ ix, record: r, gutter, width, branchLabel, selected, related, fresh, needle, onSelect, onHover }: {
+const Row = memo(function Row({ ix, record: r, gutter, width, branchLabel, selected, related, fresh, needle, tabStop, onSelect, onHover }: {
   ix: LedgerIndex
   record: DocketRecord
   gutter: number
@@ -117,6 +119,7 @@ const Row = memo(function Row({ ix, record: r, gutter, width, branchLabel, selec
   related: boolean
   fresh: boolean
   needle: string
+  tabStop: boolean
   onSelect(id: string): void
   onHover(id: string | null): void
 }) {
@@ -131,8 +134,18 @@ const Row = memo(function Row({ ix, record: r, gutter, width, branchLabel, selec
   return (
     <div
       ref={row}
+      role="button"
+      data-row={r.id}
+      tabIndex={tabStop ? 0 : -1}
+      aria-current={selected || undefined}
+      onKeyDown={e => {
+        if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+          e.preventDefault()
+          onSelect(r.id)
+        }
+      }}
       className={cn(
-        'grid h-[30px] cursor-pointer grid-cols-[44px_6ch_minmax(0,1fr)_fit-content(40%)] items-center gap-x-2.5 pr-3 transition-colors hover:bg-surface',
+        'grid h-[30px] cursor-pointer outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink grid-cols-[44px_6ch_minmax(0,1fr)_fit-content(40%)] items-center gap-x-2.5 pr-3 transition-colors hover:bg-surface',
         (selected || related) && 'bg-surface',
         selected && 'shadow-[inset_0_0_0_1px_var(--ink)]',
         fresh && 'bg-attn-bg',
