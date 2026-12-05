@@ -3,6 +3,7 @@ import { DetailPanel } from '@/components/detail-panel'
 import { SearchPalette } from '@/components/search-palette'
 import { TopBar } from '@/components/top-bar'
 import { GraphView } from '@/graph/graph-view'
+import { buildCommands } from '@/lib/commands'
 import { buildIndex, kindCounts, lineageOf, visibleRecords, type DocketRecord, type LedgerIndex } from '@/lib/model'
 import { useTheme } from '@/lib/theme'
 import { dropMissing, parseState, writeState, type ViewState } from '@/lib/url-state'
@@ -115,7 +116,10 @@ export default function App() {
         </div>
         {state.selected && <DetailPanel ix={ix} id={state.selected} onClose={() => patch({ selected: null })} lineage={state.lineage} onJump={select} onLineage={openLineage} onExitLineage={exitLineage} />}
       </main>
-      <SearchPalette open={palette} onOpenChange={setPalette} records={data?.records ?? []} onPick={select} />
+      <SearchPalette
+        open={palette} onOpenChange={setPalette} records={data?.records ?? []} selected={state.selected} onPick={select} onLineage={openLineage}
+        commands={buildCommands({ state, patch, theme, setTheme, openLineage, copyLink: () => void navigator.clipboard?.writeText(location.href) })}
+      />
     </div>
   )
 }
