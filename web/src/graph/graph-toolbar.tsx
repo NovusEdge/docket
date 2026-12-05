@@ -17,7 +17,7 @@ function ToolButton({ title, active, onClick, children }: { title: string; activ
   )
 }
 
-const ARRANGEMENT_NAMES: Partial<Record<Arrangement, string>> = { flow: 'Flow', chrono: 'Time', areas: 'Areas', radial: 'Radial' }
+const ARRANGEMENT_NAMES: Partial<Record<Arrangement, string>> = { flow: 'Flow', chrono: 'Time', areas: 'Areas', radial: 'Radial', organic: 'Organic' }
 /** Arrangements where the direction buttons mean something. */
 const hasDirection = (arr: Arrangement) => arr === 'flow' || arr === 'areas'
 

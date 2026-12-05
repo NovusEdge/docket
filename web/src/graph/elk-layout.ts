@@ -1,8 +1,8 @@
 import ELK, { type ElkNode } from 'elkjs/lib/elk-api'
 import workerUrl from 'elkjs/lib/elk-worker.min.js?url'
 import type { Arrangement } from '@/lib/url-state'
-import { boundsOf, chronoLayout, straightPoints, type Axis } from './arrange'
-import { AREA_PREFIX, toElkAreas, toElkRadial } from './elk-arrange'
+import { boundsOf, chronoLayout, removeOverlaps, straightPoints, type Axis } from './arrange'
+import { AREA_PREFIX, toElkAreas, toElkOrganic, toElkRadial } from './elk-arrange'
 import { toElk, type GraphInput } from './elk-input'
 
 export interface Point { x: number; y: number }
@@ -42,6 +42,7 @@ export async function runLayout(input: GraphInput, req: LayoutRequest): Promise<
   elk ??= new ELK({ workerUrl })
   if (req.arr === 'areas') return areasLayout(input, await elk.layout(toElkAreas(input, req.dir, req.aspect)))
   if (req.arr === 'radial' && req.root) return packedLayout(input, await elk.layout(toElkRadial(input, req.root)))
+  if (req.arr === 'organic') return packedLayout(input, await elk.layout(toElkOrganic(input, req.aspect)), true)
   const g = await elk.layout(toElk(input, req.dir, req.aspect))
   const pos = new Map((g.children ?? []).map(n => [n.id, { x: n.x ?? 0, y: n.y ?? 0 }]))
   return { pos, points: edgePoints(g), width: g.width ?? 0, height: g.height ?? 0 }
@@ -69,9 +70,11 @@ function areasLayout(input: GraphInput, g: ElkNode): Layout {
   return { pos, points, width: g.width ?? 0, height: g.height ?? 0, groups, parentOf }
 }
 
-/** Positions only from ELK, moved to start at the origin, with every link drawn straight. */
-function packedLayout(input: GraphInput, g: ElkNode): Layout {
-  const raw = new Map((g.children ?? []).map(n => [n.id, { x: n.x ?? 0, y: n.y ?? 0 }]))
+/** Positions only from ELK, moved to start at the origin, with every link drawn straight; `separate` pushes overlapping cards apart. */
+function packedLayout(input: GraphInput, g: ElkNode, separate = false): Layout {
+  // Stress ignores node size, so it can leave cards overlapping.
+  const placed = new Map((g.children ?? []).map(n => [n.id, { x: n.x ?? 0, y: n.y ?? 0 }]))
+  const raw = separate ? removeOverlaps(placed) : placed
   const { width, height, shift } = boundsOf(raw)
   const pos = new Map([...raw].map(([id, p]) => [id, { x: p.x + shift.x, y: p.y + shift.y }]))
   return { pos, points: straightPoints(pos, input.links), width, height }

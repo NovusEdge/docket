@@ -2,7 +2,7 @@ import { expect, test } from 'vitest'
 import { buildIndex, type DocketRecord } from '@/lib/model'
 import { CARD, graphInput, signature } from './elk-input'
 import { areaGroups, areaOf } from './areas'
-import { chronoLayout, clipToCards, componentOf, drawnInput, radialRoot, spanningTree, dayAxis, DAY_PX, GAP_CAP_DAYS } from './arrange'
+import { chronoLayout, clipToCards, componentOf, drawnInput, radialRoot, removeOverlaps, spanningTree, dayAxis, DAY_PX, GAP_CAP_DAYS } from './arrange'
 
 const rec = (id: string, ts: string, extra: Partial<DocketRecord> = {}): DocketRecord => ({ id, kind: 'decision', state: 'adopted', text: id, ts, ...extra })
 const inputOf = (records: DocketRecord[]) => graphInput(buildIndex(records), records, null)
@@ -128,4 +128,12 @@ test('a straight edge starts and ends on the card borders', () => {
   expect(b).toEqual({ x: 1000 - CARD.w / 2, y: 0 })
   const [c] = clipToCards({ x: 0, y: 0 }, { x: 0, y: 500 })
   expect(c).toEqual({ x: 0, y: CARD.h / 2 })
+})
+
+test('overlapping cards are pushed apart and the rest stay put', () => {
+  const pos = new Map([['a', { x: 0, y: 0 }], ['b', { x: 10, y: 5 }], ['c', { x: 2000, y: 2000 }]])
+  const out = removeOverlaps(pos)
+  expect(overlap(out.get('a')!, out.get('b')!)).toBe(false)
+  expect(out.get('c')).toEqual({ x: 2000, y: 2000 })
+  expect(pos.get('a')).toEqual({ x: 0, y: 0 })
 })
