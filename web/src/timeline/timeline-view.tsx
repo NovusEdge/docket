@@ -70,7 +70,7 @@ export function TimelineView({ ix, rows, state, fresh, filter, onSelect }: ViewP
   return (
     <div className="absolute inset-0">
       <div ref={scroller} className="absolute inset-0 scroll-pt-7 overflow-auto">
-        <div className="relative max-w-[1100px] pb-[60px]">
+        <div className="relative mx-auto max-w-[1100px] pb-[60px]">
           <LaneGutter rows={rows} lanes={lanes} centre={centre} height={height} />
           {days.map(d => (
             <section key={d.day} style={{ height: d.height, contentVisibility: 'auto', containIntrinsicBlockSize: d.height }}>

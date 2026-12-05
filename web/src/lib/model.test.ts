@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { attentionCount, attentionMarks, buildIndex, chipsFor, needsAttention, matchesFilter, kindCounts, inLinks, linkCount, lineageOf, outLinks, problemsOf, visibleRecords, type DocketRecord } from './model'
+import { attentionCount, attentionMarks, buildIndex, chipsFor, needsAttention, matchesFilter, kindCounts, inLinks, linkCount, lineageOf, outLinks, problemsOf, scopedRecords, visibleRecords, type DocketRecord } from './model'
 
 const rec = (id: string, extra: Partial<DocketRecord> = {}): DocketRecord => ({
   id, kind: id.startsWith('c') ? 'claim' : id.startsWith('q') ? 'question' : 'decision',
@@ -19,6 +19,16 @@ describe('buildIndex', () => {
   test('drops links to ids that are not in the payload', () => {
     const ix = buildIndex([rec('d2', { supersedes: ['d1'], supports: [['c9']] })])
     expect(outLinks(ix, 'd2')).toEqual([])
+  })
+})
+
+describe('scopedRecords', () => {
+  const records = [rec('d1'), rec('c1'), rec('q1')]
+  test('keeps only the ids the server listed as shown', () => {
+    expect(scopedRecords({ records, shown: ['c1', 'q1'], title: '' }).map(r => r.id)).toEqual(['c1', 'q1'])
+  })
+  test('keeps everything when the server did not filter', () => {
+    expect(scopedRecords({ records, shown: null, title: '' })).toBe(records)
   })
 })
 
