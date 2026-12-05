@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `docket graph --web` has a new look: warm paper and ink colours in light and dark, self-hosted Atkinson Hyperlegible type, and colour kept for claims, questions and records that need attention.
+- The timeline lists records newest first under day headers that stay in view, and names each row's relations after its text.
+- The text filter hides rows that do not match and marks the matches. The top bar counts what is shown, gives each kind button its count, and says when the server stops answering.
+- The Graph view opens centred on the selected record or on the newest linked records, packs to the window, shows less detail on cards as you zoom out, and lists unlinked records in a column beside the canvas. One toolbar holds direction, zoom, fit, export and an edge legend.
+- The record panel shows every field the ledger holds, including alternatives, evidence and revisit, and lists related records with their text and date.
+- ⌘K ranks exact id matches first, matches only records that contain every word typed, and lists commands.
+
+### Added
+
+- Graph arrangements: Flow (layered, as before), Time (along a date axis) and Organic (related records clustered).
+- A Needs attention filter for open questions and records that are disputed, unassessed, unsupported or owe a review.
+- Keyboard navigation in the timeline (`j`, `k`, arrows, Enter, `l` for lineage, `g` then `t` or `g` to switch view, `?` for the key list), and Back returns to the record opened before.
+- Loading, empty and unreachable-server states that say what to do next.
+
 ## [0.32.1] - 2026-12-05
 
 ### Fixed
