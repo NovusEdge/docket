@@ -10,6 +10,12 @@ from __future__ import annotations
 from typing import Any
 
 from docket.ledger import LedgerError
+from docket.scopes import split_scope
+
+NO_COST = "none"
+WHOLE_REPO = "."
+MIN_WORDS = 4
+EXAMPLE = "The project is named Atelier."
 
 # Batch lines are written by agents that learned the flags first: 29 of 219
 # batches in the transcripts failed on exactly these names.
@@ -48,3 +54,47 @@ def normalize_batch_line(value: dict[str, Any]) -> dict[str, Any]:
     if isinstance(line.get("evidence"), (str, dict)):
         line["evidence"] = [line["evidence"]]
     return line
+
+
+def resolve_scope(values: Any) -> tuple[Any, bool]:
+    """The scope to store and whether the recorder stated one.
+
+    `.` alone states the whole repository and stores an empty list.
+    """
+    if not isinstance(values, list) or not all(isinstance(v, str) for v in values):
+        return values, True
+    entries = split_scope(values)
+    if WHOLE_REPO in entries:
+        if len(entries) > 1:
+            raise LedgerError(
+                "docket: scope . means the whole repository and cannot sit beside other paths"
+            )
+        return [], True
+    return entries, bool(entries)
+
+
+def resolve_cost(value: Any) -> tuple[Any, bool]:
+    """The cost to store and whether the recorder stated one; `none` stores empty."""
+    if not isinstance(value, str):
+        return value, True
+    if value.strip().casefold() == NO_COST:
+        return "", True
+    return (value, True) if value.strip() else ("", False)
+
+
+def check_headline(kind: str, text: str) -> None:
+    if kind != "question" and len(text.split()) < MIN_WORDS:
+        raise LedgerError(
+            f"docket: a {kind}'s text needs at least {MIN_WORDS} words, a sentence such as "
+            f'"{EXAMPLE}"'
+        )
+
+
+def require_stated(kind: str, *, scope_stated: bool, cost_stated: bool) -> None:
+    missing = []
+    if kind in ("claim", "decision") and not scope_stated:
+        missing.append("--scope PATH, or --scope . when it governs the whole repository")
+    if kind == "decision" and not cost_stated:
+        missing.append("--cost TEXT, or --cost none when reversing it costs nothing beyond the edit")
+    if missing:
+        raise LedgerError(f"docket: a {kind} needs " + " and ".join(missing))

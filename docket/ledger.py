@@ -70,22 +70,24 @@ def _is_string_list(value: Any) -> bool:
     return isinstance(value, list) and all(isinstance(item, str) and item for item in value)
 
 
-def reasoning_hints(record: dict[str, Any]) -> list[str]:
+def reasoning_hints(record: dict[str, Any], stated: frozenset[str] = frozenset()) -> list[str]:
     """Fields left empty that usually carry something, worst first.
 
     These are hints, never refusals. Each field is legitimately empty for some
     records, so a reader of the hint decides. Scope leads: a record with no
     scope competes for room in every briefing, which is how twenty installer
-    decisions came to brief a session editing documentation.
+    decisions came to brief a session editing documentation. `stated` names the
+    fields the recorder gave explicitly, so `--cost none` and `--scope .` do not
+    draw the hint for the field they emptied.
     """
     hints = []
-    if not record.get("scope"):
+    if not record.get("scope") and "scope" not in stated:
         hints.append("no --scope: this record competes for room in every briefing")
     if record.get("kind") == "decision" and not record.get("alternatives"):
         hints.append("no --alternative: name what the choice beat, if anything did")
     if not record.get("rationale"):
         hints.append("no --rationale: say why, when the text does not")
-    if not record.get("cost_if_wrong"):
+    if not record.get("cost_if_wrong") and "cost" not in stated:
         hints.append("no --cost: say what breaks if this turns out wrong")
     return hints
 

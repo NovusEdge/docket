@@ -488,6 +488,13 @@ class ReasoningTests(unittest.TestCase):
         )
         self.assertEqual(ledger.reasoning_hints(record), [])
 
+    def test_a_field_stated_by_escape_gets_no_hint(self):
+        record = ledger.make_record("claim", "A premise with no cost", author="test")
+        self.assertTrue(any("--cost" in h for h in ledger.reasoning_hints(record)))
+        stated = frozenset({"scope", "cost"})
+        hints = ledger.reasoning_hints(record, stated)
+        self.assertFalse(any("--cost" in h or "--scope" in h for h in hints))
+
 
 class ScopeSplitTests(unittest.TestCase):
     def test_split_scope_splits_outside_brackets_only(self):

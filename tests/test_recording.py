@@ -7,7 +7,13 @@ import unittest
 from pathlib import Path
 
 from docket.ledger import LedgerError
-from docket.recording import normalize_batch_line
+from docket.recording import (
+    check_headline,
+    normalize_batch_line,
+    require_stated,
+    resolve_cost,
+    resolve_scope,
+)
 
 DOCKET = str(Path(__file__).parent.parent / "bin" / "docket")
 
@@ -56,6 +62,45 @@ class AliasTests(unittest.TestCase):
         self.assertEqual(line["scope"], ["a.py"])
         self.assertEqual(line["evidence"], [{"ref": "https://x.test"}])
         self.assertEqual(normalize_batch_line({"evidence": "doc.md"})["evidence"], ["doc.md"])
+
+
+class RuleTests(unittest.TestCase):
+    def test_dot_alone_means_the_whole_repository(self):
+        self.assertEqual(resolve_scope(["."]), ([], True))
+        self.assertEqual(resolve_scope([" . "]), ([], True))
+
+    def test_dot_beside_another_path_is_refused(self):
+        with self.assertRaisesRegex(LedgerError, "whole repository"):
+            resolve_scope([".", "src/a.py"])
+        with self.assertRaisesRegex(LedgerError, "whole repository"):
+            resolve_scope(["., src/a.py"])
+
+    def test_scope_splits_and_reports_whether_stated(self):
+        self.assertEqual(resolve_scope(["a.py,b.py"]), (["a.py", "b.py"], True))
+        self.assertEqual(resolve_scope([]), ([], False))
+        self.assertEqual(resolve_scope([" "]), ([], False))
+
+    def test_none_in_any_case_is_the_cost_escape(self):
+        self.assertEqual(resolve_cost("none"), ("", True))
+        self.assertEqual(resolve_cost(" None "), ("", True))
+        self.assertEqual(resolve_cost("Breaks the API."), ("Breaks the API.", True))
+        self.assertEqual(resolve_cost(""), ("", False))
+        self.assertEqual(resolve_cost("  "), ("", False))
+
+    def test_headlines_need_four_words_except_questions(self):
+        check_headline("claim", "The project is named Atelier.")
+        check_headline("question", "Which cache?")
+        with self.assertRaisesRegex(LedgerError, "The project is named Atelier"):
+            check_headline("decision", "Use Redis")
+
+    def test_decisions_need_cost_and_scope_and_claims_need_scope(self):
+        require_stated("decision", scope_stated=True, cost_stated=True)
+        require_stated("claim", scope_stated=True, cost_stated=False)
+        require_stated("question", scope_stated=False, cost_stated=False)
+        with self.assertRaisesRegex(LedgerError, r"--cost none"):
+            require_stated("decision", scope_stated=True, cost_stated=False)
+        with self.assertRaisesRegex(LedgerError, r"--scope \."):
+            require_stated("claim", scope_stated=False, cost_stated=False)
 
 
 class BatchAliasCliTests(unittest.TestCase):
