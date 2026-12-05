@@ -64,11 +64,12 @@ export const otherEnd = (l: Link, id: string) => (l.from === id ? l.to : l.from)
 
 export type Hidden = Set<Kind | 'retired'>
 
+/** Newest first, the order the timeline lists them in. */
 export function visibleRecords(p: Payload, hidden: Hidden): DocketRecord[] {
   const shown = p.shown ? new Set(p.shown) : null
   return p.records
     .filter(r => (!shown || shown.has(r.id)) && !hidden.has(r.kind) && !(hidden.has('retired') && isRetired(r)))
-    .sort((a, b) => a.ts.localeCompare(b.ts) || a.id.localeCompare(b.id))
+    .sort((a, b) => b.ts.localeCompare(a.ts) || b.id.localeCompare(a.id))
 }
 
 // The record, its supersession chain in both directions, the record's own

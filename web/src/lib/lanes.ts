@@ -2,7 +2,7 @@ import { branchOf, type DocketRecord } from './model'
 
 export interface LaneLayout { lane: Map<string, number>; span: Map<string, [number, number]>; count: number }
 
-// Each branch takes the leftmost lane that is free over its active span, as
+// Rows may come in either order. Each branch takes the leftmost lane that is free over its active span, as
 // git graph renderers do, so finished branches give their lane back.
 export function assignLanes(rows: DocketRecord[]): LaneLayout {
   const span = new Map<string, [number, number]>()

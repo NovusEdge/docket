@@ -5,7 +5,7 @@ import { IdBadge, ProblemBadges, RelationText } from '@/components/record-bits'
 import { assignLanes, laneColor } from '@/lib/lanes'
 import { branchOf, chipsFor, isRetired, linkCount, neighbours, otherEnd, type DocketRecord, type LedgerIndex } from '@/lib/model'
 import { cn } from '@/lib/utils'
-import { DAY_H, layoutRows, offscreenPills, ROW_H, type Pill } from './geometry'
+import { layoutRows, offscreenPills, ROW_H, type Pill } from './geometry'
 import { gutterWidth, LaneGutter } from './lane-gutter'
 
 const KIND_LABEL = { sup: 'supersession', ans: 'answer', supp: 'support', dep: 'dependency' } as const
@@ -17,7 +17,7 @@ export function TimelineView({ ix, rows, state, fresh, filter, onSelect }: ViewP
   const [hover, setHover] = useState<string | null>(null)
   const [view, setView] = useState({ top: 0, bottom: 0 })
   const [width, setWidth] = useState(0)
-  const { items, centre, height } = useMemo(() => layoutRows(rows), [rows])
+  const { days, centre, height } = useMemo(() => layoutRows(rows), [rows])
   const lanes = useMemo(() => assignLanes(rows), [rows])
   const gutter = gutterWidth(lanes)
   const focus = hover ?? state.selected
@@ -68,26 +68,25 @@ export function TimelineView({ ix, rows, state, fresh, filter, onSelect }: ViewP
 
   return (
     <div className="absolute inset-0">
-      <div ref={scroller} className="absolute inset-0 overflow-auto">
-        <div className="relative" style={{ height: height + 60 }}>
+      <div ref={scroller} className="absolute inset-0 scroll-pt-7 overflow-auto">
+        <div className="relative max-w-[1100px] pb-[60px]">
           <LaneGutter rows={rows} lanes={lanes} centre={centre} height={height} />
-          {items.map(item => item.type === 'day' ? (
-            <div
-              key={`day-${item.day}`}
-              className="absolute inset-x-0 flex items-end border-t bg-background px-4 pb-1.5 text-xs font-semibold text-muted-foreground"
-              style={{ top: item.y, height: DAY_H }}
-            >
-              {fmtDay(item.day)}
-              <small className="ml-2 font-normal">· {item.count} records</small>
-            </div>
-          ) : (
-            <Row
-              key={item.record.id} ix={ix} record={item.record} y={item.y} gutter={gutter} width={width}
-              branchLabel={branchLabels.get(item.record.id)}
-              selected={state.selected === item.record.id} related={related.has(item.record.id)}
-              fresh={fresh.has(item.record.id)} dim={!!t && !matches(item.record, t)}
-              onSelect={onSelect} onHover={setHover}
-            />
+          {days.map(d => (
+            <section key={d.day} style={{ height: d.height, contentVisibility: 'auto', containIntrinsicBlockSize: d.height }}>
+              <div className="sticky top-0 z-[2] box-border flex h-7 items-end gap-2 border-t bg-paper px-3 pb-1 text-xs font-semibold">
+                {fmtDay(d.day)}
+                <small className="font-normal text-ink-3">· {d.rows.length} {d.rows.length === 1 ? 'record' : 'records'}</small>
+              </div>
+              {d.rows.map(({ record }) => (
+                <Row
+                  key={record.id} ix={ix} record={record} gutter={gutter} width={width}
+                  branchLabel={branchLabels.get(record.id)}
+                  selected={state.selected === record.id} related={related.has(record.id)}
+                  fresh={fresh.has(record.id)} dim={!!t && !matches(record, t)}
+                  onSelect={onSelect} onHover={setHover}
+                />
+              ))}
+            </section>
           ))}
         </div>
       </div>
@@ -109,10 +108,9 @@ function branchRuns(rows: DocketRecord[], lane: Map<string, number>) {
   return labels
 }
 
-const Row = memo(function Row({ ix, record: r, y, gutter, width, branchLabel, selected, related, fresh, dim, onSelect, onHover }: {
+const Row = memo(function Row({ ix, record: r, gutter, width, branchLabel, selected, related, fresh, dim, onSelect, onHover }: {
   ix: LedgerIndex
   record: DocketRecord
-  y: number
   gutter: number
   width: number
   branchLabel?: { name: string; colour: string }
@@ -135,13 +133,13 @@ const Row = memo(function Row({ ix, record: r, y, gutter, width, branchLabel, se
     <div
       ref={row}
       className={cn(
-        'absolute right-0 grid cursor-pointer grid-cols-[44px_6ch_minmax(0,1fr)_fit-content(40%)] items-center gap-x-2.5 pr-3 transition-colors hover:bg-surface',
+        'grid h-[30px] cursor-pointer grid-cols-[44px_6ch_minmax(0,1fr)_fit-content(40%)] items-center gap-x-2.5 pr-3 transition-colors hover:bg-surface',
         (selected || related) && 'bg-surface',
         selected && 'shadow-[inset_0_0_0_1px_var(--ink)]',
         fresh && 'bg-attn-bg',
         dim && 'opacity-35',
       )}
-      style={{ top: y, height: ROW_H, left: gutter }}
+      style={{ marginLeft: gutter }}
       onClick={() => onSelect(r.id)}
       onMouseEnter={() => onHover(r.id)}
       onMouseLeave={() => onHover(null)}
@@ -169,14 +167,14 @@ function Pills({ list, more, up, onJump }: { list: Pill[]; more: number; up: boo
       {list.map(p => (
         <button
           key={p.id} onClick={() => onJump(p.id)}
-          className="pointer-events-auto inline-flex h-7 items-center gap-1.5 rounded-full border bg-background px-2.5 text-xs text-muted-foreground shadow-md hover:border-ring hover:text-foreground"
+          className="pointer-events-auto inline-flex h-7 items-center gap-1.5 rounded-sm border bg-paper px-2.5 text-xs text-ink-2 shadow-md hover:border-ink hover:text-ink"
         >
           <Arrow className="size-3" />
           <b className="font-mono font-medium">{p.id}</b>
           {KIND_LABEL[p.kind]} · {p.rows} rows
         </button>
       ))}
-      {more > 0 && <span className="inline-flex h-7 items-center rounded-full border bg-background px-2.5 text-xs text-muted-foreground shadow-md">+{more} more</span>}
+      {more > 0 && <span className="inline-flex h-7 items-center rounded-sm border bg-paper px-2.5 text-xs text-ink-2 shadow-md">+{more} more</span>}
     </div>
   )
 }

@@ -24,8 +24,8 @@ describe('buildIndex', () => {
 
 describe('visibleRecords', () => {
   const records = [rec('d1', { retired_by: 'd2' }), rec('d2', { ts: '2026-09-09T00:00:00+00:00' }), rec('c1', { ts: '2026-09-01T00:00:00+00:00' })]
-  test('hides retired records when asked and sorts oldest first', () => {
-    expect(visibleRecords({ records, shown: null, title: '' }, new Set(['retired'])).map(r => r.id)).toEqual(['c1', 'd2'])
+  test('hides retired records when asked and sorts newest first', () => {
+    expect(visibleRecords({ records, shown: null, title: '' }, new Set(['retired'])).map(r => r.id)).toEqual(['d2', 'c1'])
   })
   test('restricts to shown ids when the server filtered', () => {
     expect(visibleRecords({ records, shown: ['d2'], title: '' }, new Set()).map(r => r.id)).toEqual(['d2'])
