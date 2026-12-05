@@ -229,6 +229,7 @@ The projection adds derived fields. They are never stored in the ledger.
 | `--auto-scope`, `--no-auto-scope` | Derive scope from the working tree, or never |
 | `--since ID` | Report changes after that record; also accepts `ID@DIGEST` from a briefing |
 | `--for gemini\|copilot\|cursor` | Wrap the output in that tool's hook format |
+| `--from-hook` | Read a SessionStart hook payload on stdin. On `compact` and `clear` it resets which records the read hook has shown, and the index leaves out records the read hook delivers. The plugin's hook passes it; a terminal on stdin is not read. |
 
 ## Feature tracking
 

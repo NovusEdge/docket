@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/bin/docket\" context",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/bin/docket\" context --from-hook",
             "timeout": 5,
             "statusMessage": "Loading docket..."
           }

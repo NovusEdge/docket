@@ -170,7 +170,43 @@ def _unreadable(exc: Exception, args: argparse.Namespace, notice: str | None) ->
     return _print_context(text, args, notice)
 
 
+def _hook_payload() -> dict | None:
+    """The SessionStart payload, or None when stdin is missing, a terminal, or not a JSON object."""
+    stream = sys.stdin
+    try:
+        if stream is None or stream.isatty():
+            return None
+        value = json.loads(stream.read() or "null")
+    except (ValueError, OSError):
+        return None
+    return value if isinstance(value, dict) else None
+
+
+def _after_briefing(payload: dict) -> None:
+    # Runs after the briefing printed, and swallows everything: a nonzero exit
+    # would make Claude Code drop the briefing.
+    from docket import hook_state
+
+    try:
+        if payload.get("source") in ("compact", "clear"):
+            key = hook_state.session_key(payload)
+            if key:
+                hook_state.reset(hook_state.shown_file(key))
+        hook_state.sweep()
+    except Exception:
+        pass
+
+
 def cmd_context(args: argparse.Namespace) -> int:
+    payload = _hook_payload() if getattr(args, "from_hook", False) else None
+    status = _run_context(args, read_time=payload is not None and not hooks_off())
+    if payload is not None:
+        sys.stdout.flush()
+        _after_briefing(payload)
+    return status
+
+
+def _run_context(args: argparse.Namespace, read_time: bool) -> int:
     from docket.config import ConfigError
     from docket.config import load as load_settings
     from docket.context import build_context as render_context

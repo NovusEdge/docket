@@ -274,6 +274,11 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="print each record's selection score and the selection rule",
     )
+    ctx.add_argument(
+        "--from-hook",
+        action="store_true",
+        help="read a SessionStart hook payload on stdin; for the plugin's hook command",
+    )
     ctx.set_defaults(func=cmd_context)
 
     wh = sub.add_parser("where", help="print which ledger file is in use")
