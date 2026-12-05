@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Recording refuses a decision without `--cost` and a claim or decision without `--scope`. `--cost none` and `--scope .` state that nothing breaks on reversal or that the record governs the whole repository, and store empty values. Claim and decision text needs at least four words. `docket construct accept`, `migrate` and `rebase` are unaffected.
+- `docket correct --cost none` and `--scope .` clear the field instead of storing the literal.
+- `--scope a,b` and comma-joined scopes already in a ledger read as separate entries.
+
+### Added
+
+- `docket record` batch lines accept the flag spellings `cost`, `alternative` and `pin`, a plain string for list fields, comma strings for ID lists and `supports`, and one object for `evidence`.
+
 ## [0.31.2] - 2026-11-09
 
 ### Fixed

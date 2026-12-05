@@ -30,6 +30,8 @@ Record a claim when a proposition will be used as a premise and may later need r
 
 Do not record active discussion, facts already clear from the code, or a model's private reasoning. Evidence, `decided_by`, `revisit`, and `cost` are self-reported.
 
+A release, a merge or a test result is not a decision; record it as a claim with evidence, or not at all. A choice line names behavior, not function names.
+
 ## Relations
 
 `--supports` names declared grounds. A comma list is one AND set; repeat the flag for an OR alternative. `--supports c1,c2 --supports c3` records `(c1 AND c2) OR c3`. It is not a verified implication and does not propagate truth. More than one OR set is experimental: give one AND set unless two complete, independent arguments each justify the record on their own.
@@ -55,7 +57,18 @@ docket record - <<'EOF'
 EOF
 ```
 
-[Recording reference](../../docs/commands.md#recording) lists the fields a line may hold.
+A batch line accepts the flag spellings too:
+
+| Stored field | Also accepted |
+|---|---|
+| `cost_if_wrong` | `cost` |
+| `alternatives` | `alternative`, or a string |
+| `pinned` | `pin` |
+| `supports` | a flat id list or a comma string, read as one AND set |
+| `scope`, `answers`, `supersedes`, `depends_on` | a comma string |
+| `evidence` | a string or one object |
+
+Giving an alias and its stored name in one line is refused. [Recording reference](../../docs/commands.md#recording).
 
 ## Supersede, then review what follows
 
@@ -85,14 +98,17 @@ Refused outright:
 
 A field that looks filled while saying nothing is worse than an empty one, and a decision with no contender is a real decision.
 
+Required:
+
+- A decision needs `--cost` and `--scope`; a claim needs `--scope`. `--cost none` says reversal costs nothing beyond the edit; `--scope .` says the record governs the whole repository. Both store empty values, and both work in `docket correct`.
+- Claim and decision text needs at least four words: "The project is named Atelier."
+
 Everything else prints a stderr hint and records anyway:
 
 | Field | Leave empty when | Fill it when |
 |---|---|---|
-| `--scope` | the record governs the whole repository | any narrower path set applies; an unscoped record competes for room in every briefing |
 | `--alternative` | nothing else was considered | another option was live and lost |
 | `--rationale` | the choice line carries the reason | the reason is not visible in the choice |
-| `--cost` | reversal costs nothing beyond the edit | reversal touches released artifacts, stored data, or others' work |
 
 ## Read context and history
 

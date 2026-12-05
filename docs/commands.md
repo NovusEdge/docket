@@ -33,9 +33,9 @@ Ledger commands use the file that `docket where` reports. Run
 | `--alternative A` | decision | An option considered but not chosen |
 | `--decided-by WHO` | decision | Who made the decision |
 | `--state S` | claim, decision | `unassessed`, `accepted`, `disputed`, `rejected` for a claim; `adopted` or `revoked` for a decision |
-| `--scope GLOB` | all | Files the record applies to |
+| `--scope GLOB` | all | Files the record applies to. Required for claims and decisions; `.` means the whole repository. A comma list is split into entries. |
 | `--rationale TEXT` | all | The reason for the claim, decision, or question |
-| `--cost TEXT` | all | Consequences if the record is wrong |
+| `--cost TEXT` | all | Consequences if the record is wrong. Required for decisions; `none` means reversal costs nothing beyond the edit. |
 | `--evidence REF` | all | A reference to evidence for the record |
 | `--revisit TEXT` | all | A condition that calls for reviewing the record |
 | `--supports IDS` | all | Earlier claims or decisions given as grounds |
@@ -49,14 +49,16 @@ Ledger commands use the file that `docket where` reports. Run
 
 Every ID flag takes a comma-separated list and may be repeated; `--depends-on c1 --depends-on c2,c3` collects all three. `--supports` is the exception: each occurrence is one AND set, so `--supports c1,c2 --supports c3` means `(c1 AND c2) OR c3`. Repeat `--scope`, `--evidence`, or `--alternative` for more than one value. A flag the kind cannot carry, such as `--depends-on` on a claim, is a usage error.
 
+A claim or decision needs at least four words of text. Questions are exempt from that and from the scope and cost requirements.
+
 `docket record [FILE] [--dry-run] [--json]`
 
-Append a batch of records from JSONL, one record per line, read from FILE or stdin. Each line holds a record's own fields: `kind`, `text`, and any of `state`, `choice`, `alternatives`, `scope`, `rationale`, `supports`, `depends_on`, `answers`, `supersedes`, `supersede_reason`, `evidence`, `revisit`, `cost_if_wrong`, `pinned`, `decided_by`. An ID written `@N` names the Nth record of the batch, counted from 1. Every line is validated before any is written, so one bad line writes nothing.
+Append a batch of records from JSONL, one record per line, read from FILE or stdin. Each line holds a record's own fields: `kind`, `text`, and any of `state`, `choice`, `alternatives`, `scope`, `rationale`, `supports`, `depends_on`, `answers`, `supersedes`, `supersede_reason`, `evidence`, `revisit`, `cost_if_wrong`, `pinned`, `decided_by`. A line may also use `cost`, `alternative` and `pin`, a string for any list field, a comma string for ID lists and `supports`, and one object for `evidence`; a line that gives both an alias and its stored name is refused. An ID written `@N` names the Nth record of the batch, counted from 1. Every line is validated before any is written, so one bad line writes nothing.
 
 ```jsonl
 {"kind": "question", "text": "Which cache should we use?"}
-{"kind": "claim", "text": "Redis already runs in production", "state": "accepted"}
-{"kind": "decision", "text": "Sessions live in Redis.", "choice": "Redis", "supports": [["@2"]], "answers": ["@1"]}
+{"kind": "claim", "text": "Redis already runs in production", "state": "accepted", "scope": "."}
+{"kind": "decision", "text": "Sessions live in Redis.", "choice": "Redis", "scope": "src/session.py", "cost": "A later move needs a data migration.", "supports": [["@2"]], "answers": ["@1"]}
 ```
 
 A prerequisite is followed through restatements and revisions to the head of
@@ -70,9 +72,9 @@ remains recorded as adopted but reports that it is blocked. See the
 | Flag | Effect |
 |---|---|
 | `--text T`, `--rationale R` | Replace the record's text or rationale |
-| `--scope PATH` | Replace the scope list. Repeat for more than one value. |
+| `--scope PATH` | Replace the scope list. Repeat for more than one value. `.` clears it. |
 | `--evidence REF` | Replace the evidence list. Repeat for more than one value. |
-| `--revisit R`, `--cost C` | Replace the revisit note or cost-if-wrong |
+| `--revisit R`, `--cost C` | Replace the revisit note or cost-if-wrong; `none` clears the cost. |
 | `--pin`, `--unpin` | Replace the pinned flag |
 | `--alternative A` | Decision only. Replace the alternatives list. Repeat for more. |
 | `--decided-by WHO` | Decision only. Replace who made the call. |
@@ -158,7 +160,7 @@ A decision's `depends_on` follows restatements and revisions to the head of the 
 
 ### JSON shapes
 
-`list --json` prints an array of the records below and `show --json` prints one. A field appears only when the record has it. For a ledger of a few hundred records the full array runs to hundreds of kilobytes; pass `--fields` to read only what the task needs.
+`list --json` prints an array of the records below and `show --json` prints one. A field appears only when the record has it. For a ledger of a few hundred records the full array runs to hundreds of kilobytes; pass `--fields` to read only what the task needs. `scope` is shown split on commas outside brackets, so a stored `"a.py,b.py"` reads as two entries.
 
 Every record has `schema`, `kind`, `id`, `text`, `state`, `ts`, `author`, `session`, `branch`, `scope`, `rationale`, `supports` (a list of AND sets), `depends_on`, `answers`, `supersedes`, `evidence`, `revisit`, `cost_if_wrong`, and `pinned`. `supersede_reason` appears on a record that supersedes another.
 
