@@ -1,7 +1,7 @@
 import type { ElkNode } from 'elkjs/lib/elk-api'
 import { inLinks, isRetired, lineageOf, otherEnd, outLinks, type DocketRecord, type LedgerIndex, type Link } from '@/lib/model'
 
-export const CARD = { w: 260, h: 76 }
+export const CARD = { w: 280, h: 92 }
 export interface GraphInput { nodes: DocketRecord[]; links: Link[]; unlinked: DocketRecord[] }
 
 const byTime = (a: DocketRecord, b: DocketRecord) => a.ts.localeCompare(b.ts) || a.id.localeCompare(b.id)
@@ -31,7 +31,26 @@ export function graphInput(ix: LedgerIndex, rows: DocketRecord[], lineage: strin
   }
 }
 
-export function toElk(input: GraphInput, dir: 'RIGHT' | 'DOWN'): ElkNode {
+/** Connected components of the drawn nodes, newest first; each lists its nodes oldest first. */
+export function components(input: GraphInput): DocketRecord[][] {
+  const parent = new Map(input.nodes.map(r => [r.id, r.id]))
+  const find = (x: string): string => {
+    const p = parent.get(x)!
+    if (p === x) return x
+    const root = find(p)
+    parent.set(x, root)
+    return root
+  }
+  for (const l of input.links) parent.set(find(l.from), find(l.to))
+  const groups = new Map<string, DocketRecord[]>()
+  for (const r of input.nodes) groups.set(find(r.id), [...(groups.get(find(r.id)) ?? []), r])
+  const newest = (g: DocketRecord[]) => g.reduce((a, b) => (byTime(a, b) >= 0 ? a : b))
+  return [...groups.values()].map(g => g.sort(byTime)).sort((a, b) => byTime(newest(b), newest(a)))
+}
+
+export const newestComponent = (input: GraphInput): Set<string> => new Set(components(input)[0]?.map(r => r.id))
+
+export function toElk(input: GraphInput, dir: 'RIGHT' | 'DOWN', aspect: number): ElkNode {
   return {
     id: 'root',
     layoutOptions: {
@@ -44,34 +63,36 @@ export function toElk(input: GraphInput, dir: 'RIGHT' | 'DOWN'): ElkNode {
       'elk.spacing.edgeEdge': '8',
       'elk.separateConnectedComponents': 'true',
       'elk.spacing.componentComponent': '48',
+      'elk.aspectRatio': String(aspect),
+      // Without this ELK packs components by size and ignores the order of the children.
+      'elk.layered.considerModelOrder.components': 'MODEL_ORDER',
       'elk.layered.nodePlacement.strategy': 'BRANDES_KOEPF',
-      // Children arrive oldest first; keeping that order puts earlier records first within a layer.
+      // Within a component, children arrive oldest first; keeping that order puts earlier records first within a layer.
       'elk.layered.considerModelOrder.strategy': 'NODES_AND_EDGES',
     },
-    children: input.nodes.map(r => ({ id: r.id, width: CARD.w, height: CARD.h })),
+    children: components(input).flat().map(r => ({ id: r.id, width: CARD.w, height: CARD.h })),
     edges: input.links.map(l => ({ id: edgeId(l), sources: [l.to], targets: [l.from] })),
   }
 }
 
-export function largestComponent(input: GraphInput): Set<string> {
-  const parent = new Map(input.nodes.map(r => [r.id, r.id]))
-  const find = (x: string): string => {
-    const p = parent.get(x)!
-    if (p === x) return x
-    const root = find(p)
-    parent.set(x, root)
-    return root
-  }
-  for (const l of input.links) parent.set(find(l.from), find(l.to))
-  const groups = new Map<string, string[]>()
-  for (const id of parent.keys()) groups.set(find(id), [...(groups.get(find(id)) ?? []), id])
-  let best: string[] = []
-  for (const g of groups.values()) if (g.length > best.length) best = g
-  return new Set(best)
-}
+export const roundAspect = (width: number, height: number) => Math.round((width / Math.max(height, 1)) * 10) / 10 || 1
 
-export const signature = (input: GraphInput, dir: string) =>
-  [dir, input.nodes.map(r => r.id).join(','), input.links.map(edgeId).join(',')].join('|')
+export const signature = (input: GraphInput, dir: string, aspect: number) =>
+  [dir, aspect, input.nodes.map(r => r.id).join(','), input.links.map(edgeId).join(',')].join('|')
+
+/** The point halfway along the polyline's length. */
+export function midpoint(points: { x: number; y: number }[]): { x: number; y: number } {
+  const lengths = points.slice(1).map((p, i) => Math.hypot(p.x - points[i].x, p.y - points[i].y))
+  let left = lengths.reduce((a, b) => a + b, 0) / 2
+  for (let i = 0; i < lengths.length; i++) {
+    if (left <= lengths[i] || i === lengths.length - 1) {
+      const t = lengths[i] ? left / lengths[i] : 0
+      return { x: points[i].x + (points[i + 1].x - points[i].x) * t, y: points[i].y + (points[i + 1].y - points[i].y) * t }
+    }
+    left -= lengths[i]
+  }
+  return points[0]
+}
 
 export function roundedPath(points: { x: number; y: number }[], radius = 8): string {
   let d = `M${points[0].x} ${points[0].y}`
