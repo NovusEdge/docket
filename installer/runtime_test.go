@@ -58,6 +58,39 @@ func TestExecutePlanWritesThenReportsAndStopsOnFailure(t *testing.T) {
 	}
 }
 
+func TestExecutePlanSkipsOnlyTheFailedGroup(t *testing.T) {
+	dir := t.TempDir()
+	blocked := filepath.Join(dir, "directory")
+	if err := os.Mkdir(blocked, 0700); err != nil {
+		t.Fatal(err)
+	}
+	skipped := filepath.Join(dir, "same-group")
+	otherGroup := filepath.Join(dir, "other-group")
+	ungrouped := filepath.Join(dir, "ungrouped")
+	p := Plan{Actions: []Action{
+		{Kind: "write", Path: blocked, Text: "wrong", Label: "claude-code", Group: "claude-code:private"},
+		{Kind: "write", Path: skipped, Text: "wrong", Label: "claude-code", Group: "claude-code:private"},
+		{Kind: "write", Path: otherGroup, Text: "ok", Label: "codex", Group: "codex:NovusEdge"},
+		{Kind: "write", Path: ungrouped, Text: "ok", Label: "marker"},
+	}}
+	var events []Progress
+	err := ExecutePlan(context.Background(), p, func(p Progress) { events = append(events, p) })
+	if err == nil || !strings.Contains(err.Error(), "claude-code:") {
+		t.Fatalf("group failure not reported: %v", err)
+	}
+	if _, err := os.Stat(skipped); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("ran the rest of a failed group")
+	}
+	for _, p := range []string{otherGroup, ungrouped} {
+		if b, _ := os.ReadFile(p); string(b) != "ok" {
+			t.Fatalf("%s did not run after another group failed", p)
+		}
+	}
+	if len(events) != 3 || events[0].Err == nil || events[1].Err != nil || events[2].Err != nil {
+		t.Fatalf("progress does not report actual result: %+v", events)
+	}
+}
+
 func TestRemoveTreeDeletesANonEmptyStateDirectory(t *testing.T) {
 	dir := t.TempDir()
 	state := filepath.Join(dir, "docket")

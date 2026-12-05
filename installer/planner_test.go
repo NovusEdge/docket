@@ -526,6 +526,41 @@ func TestUpdateRefreshesEveryClaudeMarketplaceInOrder(t *testing.T) {
 	}
 }
 
+func TestUpdateGroupsEachPluginRefreshOnItsOwn(t *testing.T) {
+	env := testEnv(map[string]string{
+		"/home/a/.claude/plugins/installed_plugins.json":  `{"plugins":{"docket@NovusEdge":[{"version":"0.8.0"}],"docket@private":[{"version":"0.8.0"}]}}`,
+		"/home/a/.claude/plugins/known_marketplaces.json": `{"NovusEdge":{"source":{"source":"github"}},"private":{"source":{"source":"github"}}}`,
+		"/home/a/.local/bin/.docket-codex.json":           codexReceipt(testEnv(nil)),
+		"/src/docket/.agents/plugins/marketplace.json":    `{"name":"NovusEdge"}`,
+	}, "/home/a/.local/bin/.docket-codex.json", "/usr/bin/codex", "/usr/bin/claude")
+	plan, err := BuildPlan(env, Options{Update: true, Prefix: "/home/a/.local/bin"})
+	if err != nil {
+		t.Fatalf("BuildPlan: %v", err)
+	}
+	groups := map[string]string{}
+	for _, action := range plan.Actions {
+		if action.Kind == "command" && action.Label != "construct" {
+			groups[strings.Join(action.Args, " ")] = action.Group
+		}
+	}
+	want := map[string]string{
+		"claude plugin marketplace update NovusEdge": "claude-code:NovusEdge",
+		"claude plugin update docket@NovusEdge -y":   "claude-code:NovusEdge",
+		"claude plugin marketplace update private":   "claude-code:private",
+		"claude plugin update docket@private -y":     "claude-code:private",
+		"codex plugin remove docket@NovusEdge":       "codex:NovusEdge",
+		"codex plugin add docket@NovusEdge":          "codex:NovusEdge",
+	}
+	if len(groups) != len(want) {
+		t.Fatalf("commands = %#v", groups)
+	}
+	for command, group := range want {
+		if groups[command] != group {
+			t.Fatalf("%q in group %q, want %q", command, groups[command], group)
+		}
+	}
+}
+
 func TestUpdateWritesTheManagedMarker(t *testing.T) {
 	env := testEnv(nil)
 	plan, err := BuildPlan(env, Options{Update: true, Prefix: "/home/a/.local/bin"})

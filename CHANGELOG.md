@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `docket update` no longer stops when one plugin marketplace fails to refresh, for example a private marketplace without credentials. It finishes the other Claude Code and Codex plugin updates and then reports the failure.
+
 ## [0.32.0] - 2026-12-05
 
 ### Changed

@@ -98,6 +98,11 @@ For an installation, the guided flow proceeds through these steps:
 Cancelling before confirmation leaves the installation unchanged. Cancelling
 during installation stops further actions; completed actions remain applied.
 
+A failed action also stops the actions after it, with one exception. During
+an update, each plugin refresh (one per Claude Code marketplace, one per Codex
+marketplace) stands alone: if one fails, the installer skips the rest of that
+refresh, finishes the others, and exits with an error that names the failure.
+
 ### Installer options
 
 | Option | Effect |

@@ -474,14 +474,18 @@ func updateClaude(env Environment) ([]Action, []string, error) {
 	if !commandPresent(env, "claude") {
 		return nil, []string{"claude is not on PATH; its plugin was left unchanged."}, nil
 	}
+	// One group per marketplace: a marketplace the user can no longer fetch,
+	// such as a private one whose credentials lapsed, must not stop the other
+	// plugin refreshes.
 	var actions []Action
 	for _, marketplace := range marketplaces {
+		group := "claude-code:" + marketplace
 		if claudeMarketplaceSource(env, marketplace) == "github" {
-			actions = append(actions, Action{Kind: "command", Args: []string{"claude", "plugin", "marketplace", "update", marketplace}, Label: "claude-code"})
+			actions = append(actions, Action{Kind: "command", Args: []string{"claude", "plugin", "marketplace", "update", marketplace}, Label: "claude-code", Group: group})
 		}
 		// -y because the installer runs commands through CombinedOutput, which
 		// is never a TTY, and claude plugin update requires it there.
-		actions = append(actions, Action{Kind: "command", Args: []string{"claude", "plugin", "update", "docket@" + marketplace, "-y"}, Label: "claude-code"})
+		actions = append(actions, Action{Kind: "command", Args: []string{"claude", "plugin", "update", "docket@" + marketplace, "-y"}, Label: "claude-code", Group: group})
 	}
 	return actions, nil, nil
 }
@@ -535,9 +539,10 @@ func updateCodex(env Environment, prefix string) ([]Action, []string) {
 	// alone leaves the cached copy at its old version.
 	var actions []Action
 	for _, marketplace := range marketplaces {
+		group := "codex:" + marketplace
 		actions = append(actions,
-			Action{Kind: "command", Args: []string{"codex", "plugin", "remove", "docket@" + marketplace}, Label: "codex"},
-			Action{Kind: "command", Args: []string{"codex", "plugin", "add", "docket@" + marketplace}, Label: "codex"})
+			Action{Kind: "command", Args: []string{"codex", "plugin", "remove", "docket@" + marketplace}, Label: "codex", Group: group},
+			Action{Kind: "command", Args: []string{"codex", "plugin", "add", "docket@" + marketplace}, Label: "codex", Group: group})
 	}
 	return actions, nil
 }

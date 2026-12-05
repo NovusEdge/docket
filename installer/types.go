@@ -34,6 +34,11 @@ type Action struct {
 	// Append makes a "write" add Text to the end of Path at apply time instead
 	// of replacing the file, and do nothing if Text's last line is already there.
 	Append bool
+	// Group marks actions that nothing outside the group depends on, such as
+	// one harness's plugin from one marketplace. A failure skips the rest of
+	// its group and the plan carries on. An ungrouped failure stops the plan,
+	// because later actions may need what it was doing.
+	Group string
 }
 
 type Plan struct {

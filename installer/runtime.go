@@ -32,19 +32,29 @@ func NormalizePath(path, home, cwd string) (string, error) {
 }
 
 func ExecutePlan(ctx context.Context, plan Plan, notify func(Progress)) error {
+	var failures []error
+	failedGroups := map[string]bool{}
 	for i, action := range plan.Actions {
 		if err := ctx.Err(); err != nil {
-			return err
+			return errors.Join(append(failures, err)...)
+		}
+		if action.Group != "" && failedGroups[action.Group] {
+			continue
 		}
 		err := executeAction(ctx, action)
 		if notify != nil {
 			notify(Progress{Index: i, Action: action, Err: err})
 		}
-		if err != nil {
-			return fmt.Errorf("%s: %w", action.Label, err)
+		if err == nil {
+			continue
 		}
+		failures = append(failures, fmt.Errorf("%s: %w", action.Label, err))
+		if action.Group == "" || ctx.Err() != nil {
+			return errors.Join(failures...)
+		}
+		failedGroups[action.Group] = true
 	}
-	return nil
+	return errors.Join(failures...)
 }
 
 func executeAction(ctx context.Context, a Action) error {

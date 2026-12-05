@@ -386,6 +386,7 @@ your shell's PATH.
 | `docket` is not found | A plugin-only install does not add a shell command. After using the installer, open a new terminal and check its PATH change |
 | No download for your platform | Check the [release assets](https://github.com/NovusEdge/docket/releases/latest); downloads target Linux, macOS, and Windows on amd64 and arm64 |
 | An update cannot fast-forward | Preserve local changes and reconcile the checkout before retrying; see [managed checkout behavior](installer-reference.md#managed-checkout-behavior) |
+| An update fails to refresh one plugin marketplace | The other plugins were still updated. Restore access to the marketplace named in the error, or uninstall docket from it, then run `docket update` again |
 
 ## Verification limits
 
