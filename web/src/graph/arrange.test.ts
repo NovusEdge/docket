@@ -2,7 +2,7 @@ import { expect, test } from 'vitest'
 import { buildIndex, type DocketRecord } from '@/lib/model'
 import { CARD, graphInput, signature } from './elk-input'
 import { areaGroups, areaOf } from './areas'
-import { chronoLayout, dayAxis, DAY_PX, GAP_CAP_DAYS } from './arrange'
+import { chronoLayout, clipToCards, componentOf, drawnInput, radialRoot, spanningTree, dayAxis, DAY_PX, GAP_CAP_DAYS } from './arrange'
 
 const rec = (id: string, ts: string, extra: Partial<DocketRecord> = {}): DocketRecord => ({ id, kind: 'decision', state: 'adopted', text: id, ts, ...extra })
 const inputOf = (records: DocketRecord[]) => graphInput(buildIndex(records), records, null)
@@ -89,4 +89,43 @@ test('areas group the drawn records, the area with the newest record first', () 
     { label: 'Whole repository', ids: ['d4'] }, { label: 'docket/', ids: ['d1', 'd3'] }, { label: 'web/', ids: ['d2'] },
   ])
   expect(signature(g, 'RIGHT', 1, 'areas')).not.toBe(signature(inputOf([{ ...rec('d1', '2026-09-06T08:00:00Z', { scope: ['web/x'] }) }, ...g.nodes.slice(1)]), 'RIGHT', 1, 'areas'))
+})
+
+const twoComponents = () => inputOf([
+  rec('d1', '2026-09-06T08:00:00Z'), rec('d2', '2026-09-07T08:00:00Z', { supports: [['d1']] }), rec('d3', '2026-09-08T08:00:00Z', { supports: [['d2']] }),
+  rec('d4', '2026-10-01T08:00:00Z'), rec('d5', '2026-10-02T08:00:00Z', { supports: [['d4']] }),
+])
+
+test('radial draws only the component of the root', () => {
+  const g = twoComponents()
+  expect([...componentOf(g, 'd2')].sort()).toEqual(['d1', 'd2', 'd3'])
+  const drawn = drawnInput(g, 'radial', 'd2')
+  expect(drawn.root).toBe('d2')
+  expect(drawn.input.nodes.map(r => r.id)).toEqual(['d1', 'd2', 'd3'])
+  expect(drawn.input.links).toHaveLength(2)
+})
+
+test('without a usable selection the root is the newest record of the largest component', () => {
+  const g = twoComponents()
+  expect(radialRoot(g, null)).toBe('d3')
+  expect(radialRoot(g, 'd99')).toBe('d3')
+  expect(drawnInput(g, 'flow', 'd2')).toEqual({ input: g, root: null })
+})
+
+test('the spanning tree reaches every node once, pointing away from the root', () => {
+  const g = inputOf([
+    rec('d1', 'a'), rec('d2', 'b', { supports: [['d1']] }), rec('d3', 'c', { supports: [['d1', 'd2']] }),
+  ])
+  const tree = spanningTree(g, 'd2')
+  expect(tree).toHaveLength(2)
+  expect(tree.map(e => e.source)).toContain('d2')
+  expect(new Set(tree.map(e => e.target))).toEqual(new Set(['d1', 'd3']))
+})
+
+test('a straight edge starts and ends on the card borders', () => {
+  const [a, b] = clipToCards({ x: 0, y: 0 }, { x: 1000, y: 0 })
+  expect(a).toEqual({ x: CARD.w / 2, y: 0 })
+  expect(b).toEqual({ x: 1000 - CARD.w / 2, y: 0 })
+  const [c] = clipToCards({ x: 0, y: 0 }, { x: 0, y: 500 })
+  expect(c).toEqual({ x: 0, y: CARD.h / 2 })
 })

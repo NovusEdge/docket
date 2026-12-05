@@ -1,5 +1,6 @@
 import type { ElkNode } from 'elkjs/lib/elk-api'
 import { areaGroups } from './areas'
+import { spanningTree } from './arrange'
 import { CARD, edgeId, layered, type GraphInput } from './elk-input'
 
 export const AREA_PREFIX = 'area:'
@@ -30,5 +31,23 @@ export function toElkAreas(input: GraphInput, dir: 'RIGHT' | 'DOWN', aspect: num
         .filter(l => areaOfId.get(l.from) === g.label && areaOfId.get(l.to) === g.label)
         .map(l => ({ id: edgeId(l), sources: [l.to], targets: [l.from] })),
     })),
+  }
+}
+
+/** ELK's radial layout takes a tree, so it gets a spanning tree rooted at `root`; the other links are drawn afterwards. */
+export function toElkRadial(input: GraphInput, root: string): ElkNode {
+  const ids = [root, ...input.nodes.map(r => r.id).filter(id => id !== root)]
+  return {
+    id: 'root',
+    layoutOptions: {
+      'elk.algorithm': 'radial',
+      'elk.radial.radius': '300',
+      'elk.spacing.nodeNode': '24',
+      'elk.radial.compactor': 'WEDGE_COMPACTION',
+      'elk.radial.centerOnRoot': 'true',
+      'elk.radial.optimizeCrossings': 'true',
+    },
+    children: ids.map(id => ({ id, width: CARD.w, height: CARD.h })),
+    edges: spanningTree(input, root).map(e => ({ id: e.id, sources: [e.source], targets: [e.target] })),
   }
 }
