@@ -436,6 +436,7 @@ class FeatureVerificationTests(FeatureCloseTests):
         _, out = self.run_cli("feature", "done", "one", "--failed", "c1")
         self.assertIn("docket claim", out)
         self.assertIn("--supersedes c1", out)
+        self.assertIn('--scope "installer/planner.go"', out)
         self.assertEqual(self.ledger_bytes(), before)
 
     def test_verdicts_are_recorded_in_the_done_event(self):

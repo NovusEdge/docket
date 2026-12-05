@@ -1190,6 +1190,17 @@ class ReadTimeIndexTests(unittest.TestCase):
         text = self.render(read_time_root=self.root, files=("src/a.py",))
         self.assertIn("### d1 | decision", text)
 
+    def test_the_count_leaves_out_records_the_briefing_prints_in_full(self):
+        self.records.append(
+            entry("d8", "decision", "Web code pins its router", scope=("src/b.py",), pinned=True)
+        )
+        (self.root / "src" / "b.py").write_text("")
+        text = self.render(read_time_root=self.root, files=("src/a.py",))
+        self.assertIn(
+            "# shown when you read a governed file: README.md 1, src/ 1; list one",
+            text,
+        )
+
     def test_the_no_match_footer_names_the_read_time_records(self):
         text = self.render(read_time_root=self.root, query="zzzz-no-match")
         self.assertIn("every current record not shown at read time", text)

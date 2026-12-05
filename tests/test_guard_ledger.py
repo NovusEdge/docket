@@ -298,6 +298,38 @@ class GoverningRecordTests(unittest.TestCase):
         ]
         self.assertIn(ident, context)
 
+    def test_a_state_file_with_a_bad_byte_still_returns_the_records(self):
+        ident = self.record("Cache entries live in redis", "src/cache.py")
+        state_file = self.state / "docket" / "hook-shown" / "sess-1"
+        state_file.parent.mkdir(parents=True)
+        state_file.write_bytes(b"\xff\xfe\n")
+        context = self.run_hook("src/cache.py", tool="Read")["additionalContext"]
+        self.assertIn(ident, context)
+
+    def test_a_project_reached_through_a_symlink_finds_its_global_ledger(self):
+        real = self.project.parent / "real"
+        (real / ".git").mkdir(parents=True)
+        link = self.project.parent / "link"
+        link.symlink_to(real)
+        done = subprocess.run(
+            [sys.executable, str(DOCKET), "decision", "Cache entries live in redis"]
+            + ["--choice", "c", "--scope", "src/cache.py", "--cost", "none", "--json"],
+            cwd=real,
+            env=self.env,
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(done.returncode, 0, done.stderr)
+        payload = {"tool_name": "Read", "tool_input": {"file_path": "src/cache.py"}}
+        hook = subprocess.run(
+            [sys.executable, str(GUARD)],
+            input=json.dumps({**payload, "cwd": str(link)}),
+            capture_output=True,
+            text=True,
+            env=self.env,
+        )
+        self.assertIn(json.loads(done.stdout)["id"], hook.stdout)
+
     def test_a_record_shown_on_read_is_not_repeated_on_edit(self):
         self.record("Cache entries live in redis", "src/cache.py")
         self.assertIsNotNone(self.run_hook("src/cache.py", tool="Read"))

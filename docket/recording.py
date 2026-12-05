@@ -93,10 +93,13 @@ def check_headline(kind: str, text: str) -> None:
 def require_stated(kind: str, *, scope_stated: bool, cost_stated: bool) -> None:
     missing = []
     if kind in ("claim", "decision") and not scope_stated:
-        missing.append("--scope PATH, or --scope . when it governs the whole repository")
+        missing.append(
+            '--scope PATH (JSON "scope"), or --scope . when it governs the whole repository'
+        )
     if kind == "decision" and not cost_stated:
         missing.append(
-            "--cost TEXT, or --cost none when reversing it costs nothing beyond the edit"
+            '--cost TEXT (JSON "cost"), or --cost none when reversing it costs nothing '
+            "beyond the edit"
         )
     if missing:
         raise LedgerError(f"docket: a {kind} needs " + " and ".join(missing))

@@ -58,8 +58,8 @@ def read_state(path: Path) -> tuple[set[str], dict[str, str]]:
     ids: set[str] = set()
     files: dict[str, str] = {}
     try:
-        lines = path.read_text(encoding="utf-8").splitlines()
-    except OSError:
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+    except (OSError, ValueError):
         return ids, files
     for line in lines:
         parts = line.split("\t")
@@ -72,7 +72,7 @@ def read_state(path: Path) -> tuple[set[str], dict[str, str]]:
 
 def _append(path: Path, lines: list[str]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a", encoding="utf-8") as handle:
+    with path.open("a", encoding="utf-8", errors="replace") as handle:
         handle.write("".join(line + "\n" for line in lines))
 
 

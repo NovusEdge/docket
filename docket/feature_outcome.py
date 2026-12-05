@@ -227,9 +227,11 @@ def verification_report(
         verdict = "held" if ident in held else "failed" if ident in failed else "not answered"
         lines.append(f"  claim {ident} [{verdict}]: {by_id[ident]['text']}")
     for ident in failed:
+        scopes = by_id[ident].get("scope") or ["."]
+        scope_flags = " ".join(f'--scope "{entry}"' for entry in scopes)
         lines.append(
-            f'\ndocket claim "<the corrected proposition>" --state disputed '
-            f"--supersedes {ident} \\\n"
+            f'\ndocket claim "<the corrected proposition, four words or more>" --state disputed '
+            f"--supersedes {ident} {scope_flags} \\\n"
             f'  --evidence "verified during {qualified}"'
         )
     return lines

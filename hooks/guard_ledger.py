@@ -303,9 +303,12 @@ def _project_root(start: Path) -> Path:
     return start
 
 
-def _ledger_file(cwd: Path, root: Path) -> Path:
+def _ledger_file(cwd: Path) -> Path:
     # Mirrors docket.env.ledger_path, which cannot be imported without loading
-    # the ledger module.
+    # the ledger module. It resolves symlinks before finding the root, and the
+    # global ledger's slug depends on that root.
+    cwd = cwd.resolve()
+    root = _project_root(cwd)
     for directory in (cwd, *cwd.parents):
         candidate = directory / ".docket" / "ledger.jsonl"
         if candidate.exists():
@@ -351,7 +354,7 @@ def governing_context(payload: dict) -> str:
     if not target:
         return ""
     value, cwd, root, rel = target
-    ledger = _ledger_file(cwd, root)
+    ledger = _ledger_file(cwd)
     try:
         stamp = hook_state.ledger_stamp(ledger)
     except OSError:
@@ -395,7 +398,7 @@ def governing_context(payload: dict) -> str:
                 hook_state.mark_file_done(state, rel, stamp)
             if created:
                 hook_state.sweep()
-        except OSError:
+        except (OSError, ValueError):
             pass
     if not printed:
         return ""
@@ -424,7 +427,7 @@ def _open_feature(store: Path) -> bool:
 
 def _append_line(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a", encoding="utf-8") as handle:
+    with path.open("a", encoding="utf-8", errors="replace") as handle:
         handle.write(text + "\n")
 
 
@@ -445,8 +448,8 @@ def feature_nudge(payload: dict) -> str:
         return ""
     edits = hook_state.edits_file(session)
     try:
-        files = edits.read_text(encoding="utf-8").splitlines()
-    except OSError:
+        files = edits.read_text(encoding="utf-8", errors="replace").splitlines()
+    except (OSError, ValueError):
         files = []
     if NUDGED in files or rel in files:
         return ""
@@ -457,7 +460,7 @@ def feature_nudge(payload: dict) -> str:
     # Marked before the store is read, so the docket import runs at most once
     # per session, whatever the store says.
     _append_line(edits, NUDGED)
-    ledger = _ledger_file(cwd, root)
+    ledger = _ledger_file(cwd)
     if not ledger.exists() or _open_feature(ledger.parent / "features.jsonl"):
         return ""
     command = Path(__file__).resolve().parent.parent / "bin" / "docket"
@@ -489,7 +492,10 @@ def main() -> int:
     if not isinstance(payload, dict):
         return 0
 
-    target = targeted_path(payload)
+    try:
+        target = targeted_path(payload)
+    except Exception:
+        return 0
     if target:
         output = {
             "hookEventName": "PreToolUse",

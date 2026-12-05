@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import hashlib
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from typing import Any
 
 from docket import hook_state, support
@@ -38,15 +38,23 @@ def _index_line(entry: Mapping[str, Any], detail: int = 40) -> str:
     )
 
 
-def _read_time_line(moved: list[Mapping[str, Any]]) -> str:
-    """Counts of records the read hook delivers, by top-level directory, root files by name."""
+def _read_time_line(moved: list[Mapping[str, Any]], printed_anyway: Collection[str]) -> str:
+    """Counts of records the read hook delivers, by top-level directory, root files by name.
+
+    A pinned or task-matched record is still printed in full, so the read hook
+    does not stand in for it and it is not counted.
+    """
     counts: Counter[str] = Counter()
     for item in moved:
+        if item.get("pinned") or _id(item) in printed_anyway:
+            continue
         first = hook_state.normal(_list(item.get("scope"))[0])
         counts[first.split("/")[0] + "/" if "/" in first else first] += 1
     parts = ", ".join(
         f"{name} {n}" for name, n in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
     )
+    if not counts:
+        return ""
     return f"# shown when you read a governed file: {parts}; list one with docket list --where scope:PATH"
 
 

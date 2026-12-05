@@ -112,6 +112,11 @@ class RuleTests(unittest.TestCase):
         with self.assertRaisesRegex(LedgerError, r"--scope \."):
             require_stated("claim", scope_stated=False, cost_stated=False)
 
+    def test_the_refusal_names_the_json_field_beside_the_flag(self):
+        with self.assertRaisesRegex(LedgerError, r'--scope PATH \(JSON "scope"\)') as ctx:
+            require_stated("decision", scope_stated=False, cost_stated=False)
+        self.assertIn('--cost TEXT (JSON "cost")', str(ctx.exception))
+
 
 class BatchAliasCliTests(unittest.TestCase):
     def test_a_batch_in_flag_spellings_records(self):

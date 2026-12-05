@@ -132,7 +132,6 @@ def build_context(
         else []
     )
     moved_ids = {_id(item) for item in moved}
-    read_time_line = _read_time_line(moved) if moved else ""
 
     at = positions(history)
     rank_of = at
@@ -152,6 +151,7 @@ def build_context(
         total_ranks=len(at),
         in_degrees=in_degrees,
     )
+    read_time_line = _read_time_line(moved, task_matched)
     matched = [
         ((-scores[_id(item)], -at[_id(item)]), item)
         for item in current

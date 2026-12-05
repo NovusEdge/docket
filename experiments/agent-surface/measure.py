@@ -23,10 +23,21 @@ def tool_events(path: Path):
     """(kind, tool_use_id, payload) per Bash use and tool result, in transcript order."""
     for line in path.read_text(errors="replace").splitlines():
         try:
-            message = json.loads(line).get("message") or {}
+            entry = json.loads(line)
         except ValueError:
             continue
-        content = message.get("content")
+        if not isinstance(entry, dict):
+            continue
+        # Hook output is stored as a top-level attachment with no message. The
+        # same text also appears as hook_success stdout and inside request
+        # blobs; only this one entry is a single firing.
+        attachment = entry.get("attachment")
+        if isinstance(attachment, dict) and attachment.get("type") == "hook_additional_context":
+            text = "\n".join(str(part) for part in attachment.get("content") or [])
+            if MARK in text:
+                yield "inject", None, text
+            continue
+        content = (entry.get("message") or {}).get("content")
         if not isinstance(content, list):
             continue
         for block in content:
@@ -36,9 +47,6 @@ def tool_events(path: Path):
                 body = block.get("content")
                 text = body if isinstance(body, str) else json.dumps(body)
                 yield "result", block.get("tool_use_id"), text
-        for key in ("additionalContext",):
-            if key in line and MARK in line:
-                yield "inject", None, line
 
 
 def main() -> None:
@@ -54,7 +62,7 @@ def main() -> None:
         for kind, use_id, text in tool_events(path):
             if kind == "inject":
                 block = text[text.find(MARK) :]
-                ids = set(INJECTED.findall(block.replace("\\n", "\n")))
+                ids = set(INJECTED.findall(block))
                 if ids:
                     injections += 1
                     pending.append([ids, WINDOW])
