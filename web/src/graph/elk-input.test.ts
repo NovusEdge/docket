@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { buildIndex, type DocketRecord } from '@/lib/model'
-import { edgeId, graphInput, largestComponent, roundedPath, signature, toElk } from './elk-input'
+import { components, edgeId, graphInput, newestComponent, roundAspect, roundedPath, signature, toElk } from './elk-input'
 
 const rec = (id: string, extra: Partial<DocketRecord> = {}): DocketRecord => ({ id, kind: 'decision', state: 'adopted', text: id, ts: id, ...extra })
 const records = [
@@ -28,21 +28,34 @@ test('a lineage of an unknown id is empty', () => {
 })
 
 test('ELK edges run from the cited record to the citing one', () => {
-  const elk = toElk(graphInput(ix, rows, null), 'DOWN')
+  const elk = toElk(graphInput(ix, rows, null), 'DOWN', 1.6)
   expect(elk.layoutOptions!['elk.direction']).toBe('DOWN')
+  expect(elk.layoutOptions!['elk.aspectRatio']).toBe('1.6')
   expect(elk.edges![0]).toEqual({ id: 'd1>d2>sup', sources: ['d1'], targets: ['d2'] })
-  expect(elk.children![0]).toEqual({ id: 'd1', width: 260, height: 76 })
 })
 
-test('the largest component wins', () => {
-  expect([...largestComponent(graphInput(ix, rows, null))].sort()).toEqual(['d1', 'd2', 'd3'])
+test('components run newest first and keep their nodes oldest first', () => {
+  const g = graphInput(ix, rows, null)
+  expect(components(g).map(c => c.map(r => r.id))).toEqual([['d5', 'd6'], ['d1', 'd2', 'd3']])
+  expect(toElk(g, 'RIGHT', 1).children!.map(c => c.id)).toEqual(['d5', 'd6', 'd1', 'd2', 'd3'])
 })
 
-test('the signature changes with nodes, links and direction only', () => {
+test('the newest component is the one holding the newest record', () => {
+  expect([...newestComponent(graphInput(ix, rows, null))].sort()).toEqual(['d5', 'd6'])
+})
+
+test('the signature changes with nodes, links, direction and aspect ratio only', () => {
   const a = graphInput(ix, rows, null)
   const edited = buildIndex(records.map(r => ({ ...r, text: 'edited' })))
-  expect(signature(a, 'RIGHT')).toBe(signature(graphInput(edited, rows, null), 'RIGHT'))
-  expect(signature(a, 'RIGHT')).not.toBe(signature(a, 'DOWN'))
+  expect(signature(a, 'RIGHT', 1.6)).toBe(signature(graphInput(edited, rows, null), 'RIGHT', 1.6))
+  expect(signature(a, 'RIGHT', 1.6)).not.toBe(signature(a, 'DOWN', 1.6))
+  expect(signature(a, 'RIGHT', 1.6)).not.toBe(signature(a, 'RIGHT', 1.7))
+})
+
+test('the aspect ratio rounds to one decimal and survives an empty box', () => {
+  expect(roundAspect(1440, 900)).toBe(1.6)
+  expect(roundAspect(1100, 777)).toBe(1.4)
+  expect(roundAspect(0, 0)).toBe(1)
 })
 
 test('rounded paths keep straight segments and round each bend', () => {
@@ -53,5 +66,5 @@ test('rounded paths keep straight segments and round each bend', () => {
 test('an empty graph is empty', () => {
   const g = graphInput(buildIndex([]), [], null)
   expect(g).toEqual({ nodes: [], links: [], unlinked: [] })
-  expect(largestComponent(g).size).toBe(0)
+  expect(newestComponent(g).size).toBe(0)
 })

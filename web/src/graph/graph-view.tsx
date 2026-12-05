@@ -1,13 +1,13 @@
 import { Background, Controls, MiniMap, ReactFlow, ReactFlowProvider, useReactFlow } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import { ArrowDown, ArrowRight } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import type { ExportFn, ViewProps } from '@/App'
 import { Button } from '@/components/ui/button'
 import { neighbours, otherEnd } from '@/lib/model'
 import type { ThemeChoice } from '@/lib/theme'
 import { cn } from '@/lib/utils'
-import { CARD, edgeId, graphInput, largestComponent, signature, type GraphInput } from './elk-input'
+import { CARD, edgeId, graphInput, newestComponent, roundAspect, signature, type GraphInput } from './elk-input'
 import { runLayout, type Layout } from './elk-layout'
 import { exportGraph } from './export'
 import { RecordNodeView, type RecordNode } from './record-node'
@@ -39,20 +39,26 @@ function Graph({ ix, rows, state, fresh, filter, onSelect, exportRef, colorMode,
   // The view key the viewport was last opened for; a relayout under the same
   // key (a poll that added a record) keeps the reader's pan and zoom.
   const opened = useRef<string | null>(null)
+  // Measured once: a later resize (the detail panel opening) must not relayout under the reader.
+  const [aspect, setAspect] = useState<number | null>(null)
+  useLayoutEffect(() => {
+    const { width, height } = box.current!.getBoundingClientRect()
+    setAspect(roundAspect(width, height))
+  }, [])
   const dir = state.dir
   const viewKey = `${dir}|${state.lineage ?? ''}`
   const input = useMemo(() => graphInput(ix, rows, state.lineage), [ix, rows, state.lineage])
-  const sig = signature(input, dir)
+  const sig = signature(input, dir, aspect ?? 0)
 
   // Keyed on sig alone: it covers input and dir, and text-only polls leave it unchanged.
   useEffect(() => {
-    if (laid?.sig === sig) return
+    if (aspect === null || laid?.sig === sig) return
     let stale = false
-    runLayout(input, dir).then(layout => {
+    runLayout(input, dir, aspect).then(layout => {
       if (!stale) setLaid({ sig, layout, input })
     })
     return () => { stale = true }
-  }, [sig])
+  }, [sig, aspect])
 
   // The viewport comes from ELK's bounds and the container size, not fitView,
   // which sees no nodes until React Flow has rendered them.
@@ -66,11 +72,23 @@ function Graph({ ix, rows, state, fresh, filter, onSelect, exportRef, colorMode,
       flow.setViewport({ x: (width - laid.layout.width * zoom) / 2, y: (height - laid.layout.height * zoom) / 2, zoom })
       return
     }
-    // The whole ledger opens at 100% on its largest component; fitting 160 cards would shrink the text to nothing.
-    const main = [...largestComponent(laid.input)].map(id => laid.layout.pos.get(id)).filter(p => p !== undefined)
-    if (!main.length) return
-    flow.setViewport({ x: 24 - Math.min(...main.map(p => p.x)), y: 24 - Math.min(...main.map(p => p.y)), zoom: 1 })
-  }, [laid, viewKey, sig, state.lineage, flow])
+    const { width, height } = box.current.getBoundingClientRect()
+    const selected = state.selected ? laid.layout.pos.get(state.selected) : undefined
+    if (selected) {
+      flow.setViewport({ x: width / 2 - (selected.x + CARD.w / 2), y: height / 2 - (selected.y + CARD.h / 2), zoom: 1 })
+      return
+    }
+    // The newest component opens readable; fitting the whole ledger would shrink the text to nothing.
+    const newest = [...newestComponent(laid.input)].map(id => laid.layout.pos.get(id)).filter(p => p !== undefined)
+    if (!newest.length) return
+    const pad = 24
+    const left = Math.min(...newest.map(p => p.x))
+    const top = Math.min(...newest.map(p => p.y))
+    const w = Math.max(...newest.map(p => p.x)) + CARD.w - left
+    const h = Math.max(...newest.map(p => p.y)) + CARD.h - top
+    const zoom = Math.max(0.5, Math.min(1, (width - pad * 2) / w, (height - pad * 2) / h))
+    flow.setViewport({ x: pad - left * zoom + Math.max(0, (width - pad * 2 - w * zoom) / 2), y: pad - top * zoom + Math.max(0, (height - pad * 2 - h * zoom) / 2), zoom })
+  }, [laid, viewKey, sig, state.lineage, state.selected, flow])
 
   useEffect(() => {
     exportRef.current = f => { if (laid) void exportGraph(f, laid.layout) }

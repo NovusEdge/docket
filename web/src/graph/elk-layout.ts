@@ -12,10 +12,10 @@ export interface Layout {
 
 let elk: InstanceType<typeof ELK> | null = null
 
-export async function runLayout(input: GraphInput, dir: 'RIGHT' | 'DOWN'): Promise<Layout> {
+export async function runLayout(input: GraphInput, dir: 'RIGHT' | 'DOWN', aspect: number): Promise<Layout> {
   // ELK runs in a worker so a large ledger never blocks scrolling or input.
   elk ??= new ELK({ workerUrl })
-  const g = await elk.layout(toElk(input, dir))
+  const g = await elk.layout(toElk(input, dir, aspect))
   const pos = new Map((g.children ?? []).map(n => [n.id, { x: n.x ?? 0, y: n.y ?? 0 }]))
   const points = new Map<string, Point[]>()
   for (const e of g.edges ?? []) {
