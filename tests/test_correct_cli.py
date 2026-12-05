@@ -161,6 +161,26 @@ class CorrectCommandTests(unittest.TestCase):
         out = run(self.cwd, "show", "d1", "--json", "--at", "d1.1")
         self.assertEqual(json.loads(out.stdout)["scope"], ["a.py"])
 
+    def test_cost_none_clears_the_cost_instead_of_storing_the_word(self):
+        run(self.cwd, "correct", "d1", "--cost", "A data migration.", "--reason", "cost was missing")
+        done = run(self.cwd, "correct", "d1", "--cost", "none", "--reason", "reversal is free")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(self.show("d1")["cost_if_wrong"], "")
+
+    def test_scope_dot_clears_the_scope(self):
+        done = run(self.cwd, "correct", "d1", "--scope", ".", "--reason", "governs the repository")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(self.show("d1")["scope"], [])
+
+    def test_a_scope_correction_splits_on_commas(self):
+        run(self.cwd, "correct", "d1", "--scope", "lib/a.py,lib/b.py", "--reason", "two files")
+        self.assertEqual(self.show("d1")["scope"], ["lib/a.py", "lib/b.py"])
+
+    def test_a_correction_cannot_shorten_a_decision_below_four_words(self):
+        done = run(self.cwd, "correct", "d1", "--text", "Use Redis", "--reason", "shorter")
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("at least 4 words", done.stderr)
+
 
 class ContextCmdTests(unittest.TestCase):
     def setUp(self):

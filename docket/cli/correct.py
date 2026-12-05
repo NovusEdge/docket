@@ -3,6 +3,7 @@ import sys
 
 from docket import corrections, env
 from docket.ledger import ID_RE, LedgerError, append, parse_evidence
+from docket.recording import check_headline, resolve_cost, resolve_scope
 from docket.support import REASONS
 
 # Flags that change what a record commits to. Accepted by the parser only so
@@ -22,17 +23,19 @@ CLEAR_FLAGS = {"scope": "--scope", "evidence": "--evidence", "alternatives": "--
 def _fields(args: argparse.Namespace) -> dict:
     fields: dict = {}
     if args.text is not None:
+        kind = {"c": "claim", "d": "decision", "q": "question"}[args.id[0]]
+        check_headline(kind, args.text)
         fields["text"] = args.text
     if args.rationale is not None:
         fields["rationale"] = args.rationale
     if args.scope:
-        fields["scope"] = args.scope
+        fields["scope"], _ = resolve_scope(args.scope)
     if args.evidence:
         fields["evidence"] = [parse_evidence(item) for item in args.evidence]
     if args.revisit is not None:
         fields["revisit"] = args.revisit
     if args.cost is not None:
-        fields["cost_if_wrong"] = args.cost
+        fields["cost_if_wrong"], _ = resolve_cost(args.cost)
     if args.pin:
         fields["pinned"] = True
     if args.unpin:
