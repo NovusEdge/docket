@@ -1,7 +1,6 @@
 import type { ElkNode } from 'elkjs/lib/elk-api'
 import type { Arrangement } from '@/lib/url-state'
 import type { Point } from './elk-layout'
-import { areaOf } from './areas'
 import { inLinks, isRetired, lineageOf, otherEnd, outLinks, type DocketRecord, type LedgerIndex, type Link } from '@/lib/model'
 
 export const CARD = { w: 280, h: 92 }
@@ -85,11 +84,8 @@ export function layered(dir: 'RIGHT' | 'DOWN', aspect: number): Record<string, s
 export const roundAspect = (width: number, height: number) => Math.round((width / Math.max(height, 1)) * 10) / 10 || 1
 
 /** Direction and aspect ratio only count where the arrangement reads them, so switching them elsewhere does not relayout. */
-export const signature = (input: GraphInput, dir: string, aspect: number, arr: Arrangement = 'flow', root: string | null = null) =>
-  [
-    arr, root ?? '', arr === 'flow' || arr === 'areas' ? dir : '', arr === 'chrono' ? 0 : aspect,
-    input.nodes.map(r => (arr === 'areas' ? `${r.id}@${areaOf(r)}` : r.id)).join(','), input.links.map(edgeId).join(','),
-  ].join('|')
+export const signature = (input: GraphInput, dir: string, aspect: number, arr: Arrangement = 'flow') =>
+  [arr, arr === 'flow' ? dir : '', arr === 'chrono' ? 0 : aspect, input.nodes.map(r => r.id).join(','), input.links.map(edgeId).join(',')].join('|')
 
 /** The point halfway along the polyline's length. */
 export function midpoint(points: { x: number; y: number }[]): { x: number; y: number } {

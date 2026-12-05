@@ -1,8 +1,7 @@
 import { expect, test } from 'vitest'
 import { buildIndex, type DocketRecord } from '@/lib/model'
 import { CARD, graphInput, signature } from './elk-input'
-import { areaGroups, areaOf } from './areas'
-import { chronoLayout, clipToCards, componentOf, drawnInput, radialRoot, removeOverlaps, spanningTree, dayAxis, DAY_PX, GAP_CAP_DAYS } from './arrange'
+import { chronoLayout, clipToCards, removeOverlaps, dayAxis, DAY_PX, GAP_CAP_DAYS } from './arrange'
 
 const rec = (id: string, ts: string, extra: Partial<DocketRecord> = {}): DocketRecord => ({ id, kind: 'decision', state: 'adopted', text: id, ts, ...extra })
 const inputOf = (records: DocketRecord[]) => graphInput(buildIndex(records), records, null)
@@ -62,64 +61,12 @@ test('a citing card too close to its cited one is joined top to bottom', () => {
   expect(points.get('d1>d3>supp')![0].x).toBeLessThan(points.get('d1>d3>supp')![1].x)
 })
 
-test('an area is the first path segment of the first scope entry', () => {
-  expect(areaOf(rec('d1', '', { scope: ['docket/cli/web.py', 'web/**'] }))).toBe('docket/')
-  expect(areaOf(rec('d1', '', { scope: ['web/**'] }))).toBe('web/')
-  expect(areaOf(rec('d1', '', { scope: ['installer'] }))).toBe('installer/')
-  expect(areaOf(rec('d1', '', { scope: ['.'] }))).toBe('Whole repository')
-  expect(areaOf(rec('d1', '', { scope: [] }))).toBe('Whole repository')
-  expect(areaOf(rec('d1', '', { scope: null }))).toBe('Whole repository')
-  expect(areaOf(rec('d1', '', { scope: ['README.md'] }))).toBe('Whole repository')
-})
-
 test('the signature changes with the arrangement, and ignores direction where it means nothing', () => {
   const g = inputOf([rec('d1', 'a'), rec('d2', 'b', { supports: [['d1']] })])
   expect(signature(g, 'RIGHT', 1, 'flow')).not.toBe(signature(g, 'RIGHT', 1, 'chrono'))
   expect(signature(g, 'RIGHT', 1, 'chrono')).toBe(signature(g, 'DOWN', 1.6, 'chrono'))
   expect(signature(g, 'RIGHT', 1, 'flow')).not.toBe(signature(g, 'DOWN', 1, 'flow'))
-  expect(signature(g, 'RIGHT', 1, 'radial', 'd1')).not.toBe(signature(g, 'RIGHT', 1, 'radial', 'd2'))
-})
-
-test('areas group the drawn records, the area with the newest record first', () => {
-  const g = inputOf([
-    rec('d1', '2026-09-06T08:00:00Z', { scope: ['docket/a.py'] }), rec('d2', '2026-09-07T08:00:00Z', { scope: ['web/**'], supports: [['d1']] }),
-    rec('d3', '2026-09-08T08:00:00Z', { scope: ['docket/b.py'], supports: [['d2']] }), rec('d4', '2026-09-09T08:00:00Z', { supports: [['d3']] }),
-  ])
-  expect(areaGroups(g)).toEqual([
-    { label: 'Whole repository', ids: ['d4'] }, { label: 'docket/', ids: ['d1', 'd3'] }, { label: 'web/', ids: ['d2'] },
-  ])
-  expect(signature(g, 'RIGHT', 1, 'areas')).not.toBe(signature(inputOf([{ ...rec('d1', '2026-09-06T08:00:00Z', { scope: ['web/x'] }) }, ...g.nodes.slice(1)]), 'RIGHT', 1, 'areas'))
-})
-
-const twoComponents = () => inputOf([
-  rec('d1', '2026-09-06T08:00:00Z'), rec('d2', '2026-09-07T08:00:00Z', { supports: [['d1']] }), rec('d3', '2026-09-08T08:00:00Z', { supports: [['d2']] }),
-  rec('d4', '2026-10-01T08:00:00Z'), rec('d5', '2026-10-02T08:00:00Z', { supports: [['d4']] }),
-])
-
-test('radial draws only the component of the root', () => {
-  const g = twoComponents()
-  expect([...componentOf(g, 'd2')].sort()).toEqual(['d1', 'd2', 'd3'])
-  const drawn = drawnInput(g, 'radial', 'd2')
-  expect(drawn.root).toBe('d2')
-  expect(drawn.input.nodes.map(r => r.id)).toEqual(['d1', 'd2', 'd3'])
-  expect(drawn.input.links).toHaveLength(2)
-})
-
-test('without a usable selection the root is the newest record of the largest component', () => {
-  const g = twoComponents()
-  expect(radialRoot(g, null)).toBe('d3')
-  expect(radialRoot(g, 'd99')).toBe('d3')
-  expect(drawnInput(g, 'flow', 'd2')).toEqual({ input: g, root: null })
-})
-
-test('the spanning tree reaches every node once, pointing away from the root', () => {
-  const g = inputOf([
-    rec('d1', 'a'), rec('d2', 'b', { supports: [['d1']] }), rec('d3', 'c', { supports: [['d1', 'd2']] }),
-  ])
-  const tree = spanningTree(g, 'd2')
-  expect(tree).toHaveLength(2)
-  expect(tree.map(e => e.source)).toContain('d2')
-  expect(new Set(tree.map(e => e.target))).toEqual(new Set(['d1', 'd3']))
+  expect(signature(g, 'RIGHT', 1, 'organic')).toBe(signature(g, 'DOWN', 1, 'organic'))
 })
 
 test('a straight edge starts and ends on the card borders', () => {

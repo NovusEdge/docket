@@ -8,7 +8,7 @@ test('the default state writes an empty query', () => {
 })
 
 test('a state round-trips through the query string', () => {
-  const s = { view: 'graph' as const, lineage: 'd8', dir: 'DOWN' as const, arr: 'radial' as const, selected: 'd9', hidden: new Set(['claim' as const]), attn: true }
+  const s = { view: 'graph' as const, lineage: 'd8', dir: 'DOWN' as const, arr: 'organic' as const, selected: 'd9', hidden: new Set(['claim' as const]), attn: true }
   expect(parseState(writeState(s))).toEqual(s)
 })
 
@@ -50,4 +50,9 @@ test('the arrangement is written only when it is not flow', () => {
   expect(writeState({ ...DEFAULT_STATE, view: 'graph', arr: 'chrono' })).toBe('?view=graph&arr=chrono')
   expect(parseState('?arr=organic').arr).toBe('organic')
   expect(parseState('?arr=').arr).toBe('flow')
+})
+
+test('arrangements that were dropped fall back to flow', () => {
+  expect(parseState('?arr=radial').arr).toBe('flow')
+  expect(parseState('?arr=areas').arr).toBe('flow')
 })

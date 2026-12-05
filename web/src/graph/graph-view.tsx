@@ -5,7 +5,6 @@ import type { ExportFn, ViewProps } from '@/App'
 import { neighbours, otherEnd } from '@/lib/model'
 import type { Arrangement } from '@/lib/url-state'
 import type { ThemeChoice } from '@/lib/theme'
-import { drawnInput } from './arrange'
 import { AXIS_HEIGHT } from './date-axis'
 import { DateAxis } from './date-axis'
 import { detailLevel } from './card-format'
@@ -13,12 +12,11 @@ import { CARD, edgeId, graphInput, newestComponent, roundAspect, signature, type
 import { runLayout, type Layout } from './elk-layout'
 import { exportGraph } from './export'
 import { GraphToolbar } from './graph-toolbar'
-import { AreaNodeView, type AreaNode } from './area-node'
 import { RecordNodeView, type RecordNode } from './record-node'
 import { EDGE_LABEL, marker, RoutedEdgeView, type RoutedEdge } from './routed-edge'
 import { UNLINKED_WIDTH, UnlinkedList } from './unlinked-list'
 
-const nodeTypes = { record: RecordNodeView, area: AreaNodeView }
+const nodeTypes = { record: RecordNodeView }
 const edgeTypes = { routed: RoutedEdgeView }
 const KIND_COLOR = { claim: 'var(--claim)', decision: 'var(--ink-3)', question: 'var(--question)' } as const
 // React Flow reads its own variables before it falls back to the theme.
@@ -59,7 +57,7 @@ function Graph({ ix, rows, state, fresh, filter, onSelect, exportRef, colorMode,
   const dir = state.dir
   // A lineage is a chain, which only Flow draws.
   const arr: Arrangement = state.lineage ? 'flow' : state.arr
-  const all = useMemo(() => graphInput(ix, rows, state.lineage), [ix, rows, state.lineage])
+  const input = useMemo(() => graphInput(ix, rows, state.lineage), [ix, rows, state.lineage])
   // Open when the canvas keeps a usable width beside the column; decided once so selecting a record (which narrows the canvas) does not toggle it.
   const [columnOpen, setColumnOpen] = useState<boolean | null>(null)
   // The aspect ratio is fixed at the first measurement, so a later resize (the detail panel opening) does not relayout
@@ -68,17 +66,16 @@ function Graph({ ix, rows, state, fresh, filter, onSelect, exportRef, colorMode,
   if (columnOpen === null && size.w > 0) {
     const open = size.w - UNLINKED_WIDTH >= 640
     setColumnOpen(open)
-    setAspect(roundAspect(size.w - (open && all.unlinked.length ? UNLINKED_WIDTH : 0), size.h))
+    setAspect(roundAspect(size.w - (open && input.unlinked.length ? UNLINKED_WIDTH : 0), size.h))
   }
-  const { input, root } = useMemo(() => drawnInput(all, arr, state.selected), [all, arr, state.selected])
-  const viewKey = `${arr}|${dir}|${state.lineage ?? ''}|${root ?? ''}`
-  const sig = signature(input, dir, aspect ?? 0, arr, root)
+  const viewKey = `${arr}|${dir}|${state.lineage ?? ''}`
+  const sig = signature(input, dir, aspect ?? 0, arr)
 
   // Keyed on sig alone: it covers input and dir, and text-only polls leave it unchanged.
   useEffect(() => {
     if (aspect === null || laid?.sig === sig) return
     let stale = false
-    runLayout(input, { arr, dir, aspect, root }).then(layout => {
+    runLayout(input, { arr, dir, aspect }).then(layout => {
       if (!stale) setLaid({ sig, layout, input })
     })
     return () => { stale = true }
@@ -90,7 +87,7 @@ function Graph({ ix, rows, state, fresh, filter, onSelect, exportRef, colorMode,
     if (!laid || opened.current === viewKey || laid.sig !== sig || !box.current) return
     opened.current = viewKey
     centred.current = state.selected
-    if (state.lineage || arr === 'radial') {
+    if (state.lineage) {
       const { width, height } = box.current.getBoundingClientRect()
       const pad = 48
       const zoom = Math.min(1, (width - pad * 2) / laid.layout.width, (height - pad * 2) / laid.layout.height)
@@ -132,7 +129,7 @@ function Graph({ ix, rows, state, fresh, filter, onSelect, exportRef, colorMode,
   useEffect(() => {
     if (!laid || laid.sig !== sig || state.lineage || centred.current === state.selected) return
     centred.current = state.selected
-    const p = state.selected && arr !== 'radial' ? laid.layout.pos.get(state.selected) : undefined
+    const p = state.selected ? laid.layout.pos.get(state.selected) : undefined
     if (p) void flow.setCenter(p.x + CARD.w / 2, p.y + CARD.h / 2, { zoom: flow.getZoom(), duration: 250 })
   }, [state.selected, laid, sig])
 
@@ -153,36 +150,23 @@ function Graph({ ix, rows, state, fresh, filter, onSelect, exportRef, colorMode,
   const level = exporting ? 'full' : zoomLevel
   const t = filter.trim().toLowerCase()
 
-  const nodes = useMemo<(RecordNode | AreaNode)[]>(() => {
+  const nodes = useMemo<RecordNode[]>(() => {
     if (!laid) return []
-    // A parent must precede its children in the list.
-    const boxes: AreaNode[] = (laid.layout.groups ?? []).map(g => ({
-      id: g.id, type: 'area', position: { x: g.x, y: g.y }, width: g.width, height: g.height,
-      draggable: false, selectable: false, focusable: false, zIndex: -1, data: { label: g.label, count: g.count },
+    return laid.input.nodes.filter(r => laid.layout.pos.has(r.id)).map(r => ({
+      id: r.id,
+      type: 'record',
+      position: laid.layout.pos.get(r.id)!,
+      width: CARD.w,
+      height: CARD.h,
+      draggable: false,
+      data: {
+        record: ix.byId.get(r.id) ?? r,
+        selected: state.selected === r.id,
+        fresh: fresh.has(r.id),
+        level,
+        dim: (!!near && !near.has(r.id)) || (!!t && !(r.id.includes(t) || r.text.toLowerCase().includes(t))),
+      },
     }))
-    const origin = new Map(boxes.map(b => [b.id, b.position]))
-    const cards: RecordNode[] = laid.input.nodes.filter(r => laid.layout.pos.has(r.id)).map(r => {
-      const abs = laid.layout.pos.get(r.id)!
-      const parentId = laid.layout.parentOf?.get(r.id)
-      const at = parentId ? origin.get(parentId)! : { x: 0, y: 0 }
-      return {
-        id: r.id,
-        type: 'record',
-        ...(parentId && { parentId }),
-        position: { x: abs.x - at.x, y: abs.y - at.y },
-        width: CARD.w,
-        height: CARD.h,
-        draggable: false,
-        data: {
-          record: ix.byId.get(r.id) ?? r,
-          selected: state.selected === r.id,
-          fresh: fresh.has(r.id),
-          level,
-          dim: (!!near && !near.has(r.id)) || (!!t && !(r.id.includes(t) || r.text.toLowerCase().includes(t))),
-        },
-      }
-    })
-    return [...boxes, ...cards]
   }, [laid, ix, state.selected, fresh, near, t, level])
 
   const edges = useMemo<RoutedEdge[]>(() => {
@@ -215,9 +199,9 @@ function Graph({ ix, rows, state, fresh, filter, onSelect, exportRef, colorMode,
       >
         <ZoomVar target={box} />
         {laid?.layout.axis && <DateAxis axis={laid.layout.axis} />}
-        {showMap && <MiniMap pannable zoomable position="bottom-right" style={{ marginRight: columnOpen && input.unlinked.length ? UNLINKED_WIDTH + 15 : 15 }} nodeColor={n => (n.type === 'area' ? 'transparent' : KIND_COLOR[(n as RecordNode).data.record.kind])} />}
+        {showMap && <MiniMap pannable zoomable position="bottom-right" style={{ marginRight: columnOpen && input.unlinked.length ? UNLINKED_WIDTH + 15 : 15 }} nodeColor={n => KIND_COLOR[(n as RecordNode).data.record.kind]} />}
       </ReactFlow>
-      <GraphToolbar dir={dir} onDir={onDir} arr={arr} onArr={onArr} locked={!!state.lineage} onExport={onExport} status={laid ? (arr === 'radial' && root ? `Radial \u00b7 ${root} \u00b7 ${input.nodes.length} records` : null) : `Laying out ${input.nodes.length} records`} />
+      <GraphToolbar dir={dir} onDir={onDir} arr={arr} onArr={onArr} locked={!!state.lineage} onExport={onExport} status={laid ? null : `Laying out ${input.nodes.length} records`} />
       {!state.lineage && <UnlinkedList records={input.unlinked} selected={state.selected} open={!!columnOpen} onToggle={() => setColumnOpen(!columnOpen)} onSelect={onSelect} />}
     </div>
   )

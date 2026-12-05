@@ -1,5 +1,4 @@
-import type { Arrangement } from '@/lib/url-state'
-import { otherEnd, type DocketRecord, type Link } from '@/lib/model'
+import type { Link } from '@/lib/model'
 import { CARD, components, edgeId, type GraphInput } from './elk-input'
 import type { Layout, Point } from './elk-layout'
 
@@ -132,55 +131,6 @@ export function straightPoints(pos: Map<string, Point>, links: Link[]): Map<stri
   return points
 }
 
-/** The ids reachable from `root` over links in either direction. */
-export function componentOf(input: GraphInput, root: string): Set<string> {
-  const seen = new Set([root])
-  const stack = [root]
-  while (stack.length) {
-    const x = stack.pop()!
-    for (const l of input.links) {
-      if (l.from !== x && l.to !== x) continue
-      const y = otherEnd(l, x)
-      if (!seen.has(y)) {
-        seen.add(y)
-        stack.push(y)
-      }
-    }
-  }
-  return seen
-}
-
-/** The selection when it is drawn, otherwise the newest record of the largest component. */
-export function radialRoot(input: GraphInput, selected: string | null): string | null {
-  if (selected && input.nodes.some(r => r.id === selected)) return selected
-  const largest = components(input).reduce<DocketRecord[] | null>((best, g) => (!best || g.length > best.length ? g : best), null)
-  return largest ? largest[largest.length - 1].id : null
-}
-
-/** The input cut down to the root's component. */
-export function restrictTo(input: GraphInput, ids: Set<string>): GraphInput {
-  return { nodes: input.nodes.filter(r => ids.has(r.id)), links: input.links.filter(l => ids.has(l.from) && ids.has(l.to)), unlinked: input.unlinked }
-}
-
-/** A breadth-first spanning tree from the root, edges pointing away from it: ELK's radial layout needs a tree with one root. */
-export function spanningTree(input: GraphInput, root: string): { id: string; source: string; target: string }[] {
-  const seen = new Set([root])
-  const queue = [root]
-  const tree: { id: string; source: string; target: string }[] = []
-  for (let i = 0; i < queue.length; i++) {
-    const x = queue[i]
-    for (const l of input.links) {
-      if (l.from !== x && l.to !== x) continue
-      const y = otherEnd(l, x)
-      if (seen.has(y)) continue
-      seen.add(y)
-      queue.push(y)
-      tree.push({ id: edgeId(l), source: x, target: y })
-    }
-  }
-  return tree
-}
-
 /** Pushes cards apart along the axis of least overlap until none touch; force layouts treat nodes as points. */
 export function removeOverlaps(pos: Map<string, Point>, gap = 16): Map<string, Point> {
   const out = new Map([...pos].map(([id, p]) => [id, { ...p }]))
@@ -219,11 +169,4 @@ export function boundsOf(pos: Map<string, Point>): { width: number; height: numb
   const left = Math.min(...xs)
   const top = Math.min(...ys)
   return { width: Math.max(...xs) + CARD.w - left, height: Math.max(...ys) + CARD.h - top, shift: { x: -left, y: -top } }
-}
-
-/** What an arrangement draws: radial shows only the root's component. */
-export function drawnInput(input: GraphInput, arr: Arrangement, selected: string | null): { input: GraphInput; root: string | null } {
-  if (arr !== 'radial') return { input, root: null }
-  const root = radialRoot(input, selected)
-  return root ? { input: restrictTo(input, componentOf(input, root)), root } : { input, root }
 }
