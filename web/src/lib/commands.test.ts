@@ -15,7 +15,7 @@ describe('buildCommands', () => {
   test('switches to the view that is not showing', () => {
     const t = build({ view: 'timeline' })
     t.find('Switch to Graph view').run()
-    expect(t.patch).toHaveBeenCalledWith({ view: 'graph' })
+    expect(t.patch).toHaveBeenCalledWith({ view: 'graph', lineage: null })
     expect(build({ view: 'graph' }).find('Switch to Timeline view')).toBeDefined()
   })
 
@@ -33,6 +33,24 @@ describe('buildCommands', () => {
     const t = build({ selected: 'd157' })
     t.find('Show lineage of d157').run()
     expect(t.openLineage).toHaveBeenCalledWith('d157')
+  })
+
+  test('needs-attention toggles by its current state', () => {
+    const on = build({ attn: false })
+    on.find('Show only records that need attention').run()
+    expect(on.patch).toHaveBeenCalledWith({ attn: true })
+    const off = build({ attn: true })
+    off.find('Show all records').run()
+    expect(off.patch).toHaveBeenCalledWith({ attn: false })
+  })
+
+  test('export commands appear only with an exporter, which is given in the graph view', () => {
+    expect(build().commands.some(c => c.label.startsWith('Export'))).toBe(false)
+    const exportGraph = vi.fn()
+    const t = build({ view: 'graph' }, { exportGraph })
+    t.find('Export graph as PNG').run()
+    t.find('Export graph as SVG').run()
+    expect(exportGraph.mock.calls).toEqual([['png'], ['svg']])
   })
 
   test('theme cycles light, dark, system', () => {

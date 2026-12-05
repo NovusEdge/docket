@@ -67,11 +67,16 @@ export const matchesFilter = (r: DocketRecord, needle: string) => r.id.includes(
 
 export type Hidden = Set<Kind | 'retired'>
 
+/** The records this launch can ever show: the server sends all of them but lists the ids it kept in `shown`. */
+export function scopedRecords(p: Payload): DocketRecord[] {
+  const shown = p.shown ? new Set(p.shown) : null
+  return shown ? p.records.filter(r => shown.has(r.id)) : p.records
+}
+
 /** Newest first, the order the timeline lists them in. */
 export function visibleRecords(p: Payload, hidden: Hidden, attention = false): DocketRecord[] {
-  const shown = p.shown ? new Set(p.shown) : null
-  return p.records
-    .filter(r => (!shown || shown.has(r.id)) && !hidden.has(r.kind) && !(hidden.has('retired') && isRetired(r)) && (!attention || needsAttention(r)))
+  return scopedRecords(p)
+    .filter(r => !hidden.has(r.kind) && !(hidden.has('retired') && isRetired(r)) && (!attention || needsAttention(r)))
     .sort((a, b) => b.ts.localeCompare(a.ts) || b.id.localeCompare(a.id))
 }
 

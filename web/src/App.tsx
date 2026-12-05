@@ -5,7 +5,9 @@ import { SearchPalette } from '@/components/search-palette'
 import { TopBar } from '@/components/top-bar'
 import { GraphView } from '@/graph/graph-view'
 import { buildCommands } from '@/lib/commands'
-import { attentionCount, buildIndex, kindCounts, lineageOf, matchesFilter, needsAttention, visibleRecords, type DocketRecord, type LedgerIndex } from '@/lib/model'
+import { explainEmpty, type EmptyState } from '@/lib/empty-state'
+import { graphInput } from '@/graph/elk-input'
+import { attentionCount, buildIndex, kindCounts, lineageOf, matchesFilter, needsAttention, scopedRecords, visibleRecords, type DocketRecord, type LedgerIndex } from '@/lib/model'
 import { useTheme } from '@/lib/theme'
 import { dropMissing, parseState, writeState, type ViewState } from '@/lib/url-state'
 import { useLedger } from '@/lib/use-ledger'
@@ -24,7 +26,7 @@ export interface ViewProps {
 export type ExportFn = (format: 'png' | 'svg') => void
 
 export default function App() {
-  const { data, live, updatedAt } = useLedger()
+  const { data, live, failed, updatedAt } = useLedger()
   const [raw, setState] = useState<ViewState>(() => parseState(location.search))
   const [from, setFrom] = useState<ViewState['view']>('timeline')
   const [filter, setFilter] = useState('')
@@ -47,17 +49,25 @@ export default function App() {
   const needle = filter.trim().toLowerCase()
   const filtering = !!needle && state.view === 'timeline'
   const listed = useMemo(() => (filtering ? rows.filter(r => matchesFilter(r, needle)) : rows), [rows, needle, filtering])
-  const counts = useMemo(() => kindCounts(data?.records ?? []), [data])
-  const attention = useMemo(() => attentionCount(data?.records ?? []), [data])
+  const scoped = useMemo(() => (data ? scopedRecords(data) : []), [data])
+  const counts = useMemo(() => kindCounts(scoped), [scoped])
+  const attention = useMemo(() => attentionCount(scoped), [scoped])
+  // The graph draws more than `rows` (retired records its links pull in) and less in lineage mode.
+  const drawn = useMemo(() => {
+    if (state.view !== 'graph' || !data) return null
+    const g = graphInput(ix, rows, state.lineage)
+    return g.nodes.length + g.unlinked.length
+  }, [ix, rows, state.view, state.lineage, data])
   const lineageSize = useMemo(() => (state.lineage ? lineageOf(ix, state.lineage).size : 0), [ix, state.lineage])
 
   const patch = useCallback((p: Partial<ViewState>) => setState(s => ({ ...s, ...p })), [])
   const query = writeState(state)
+  // No dependency list: an action that leaves the URL unchanged must still clear the push flag.
   useEffect(() => {
     const url = location.pathname + query
     if (url !== location.pathname + location.search) history[pushNext.current ? 'pushState' : 'replaceState'](null, '', url)
     pushNext.current = false
-  }, [query])
+  })
   useEffect(() => {
     const onPop = () => setState(parseState(location.search))
     addEventListener('popstate', onPop)
@@ -100,10 +110,18 @@ export default function App() {
       return { ...s, view: 'graph', lineage: id, selected: id }
     })
   }, [])
-  const exitLineage = useCallback(() => setState(s => ({ ...s, lineage: null, view: from })), [from])
+  const exitLineage = useCallback(() => {
+    pushNext.current = true
+    setState(s => ({ ...s, lineage: null, view: from }))
+  }, [from])
+  const closePanel = useCallback(() => {
+    pushNext.current = true
+    patch({ selected: null })
+  }, [patch])
 
   useEffect(() => {
-    const currentId = () => (document.activeElement as HTMLElement | null)?.closest('[data-row]')?.getAttribute('data-row') ?? state.selected
+    const focusedRowId = () => (document.activeElement as HTMLElement | null)?.closest('[data-row]')?.getAttribute('data-row')
+    const currentId = () => state.selected ?? focusedRowId()
     const step = (dir: 1 | -1) => {
       if (!listed.length) return
       const at = listed.findIndex(r => r.id === currentId())
@@ -117,75 +135,110 @@ export default function App() {
         setPalette(true)
         return
       }
-      if (palette || help) return
+      // Radix consumes the Escape that closes its dialog, but React re-registers this listener before the event reaches window.
+      if (e.defaultPrevented || palette || help) return
       if (e.key === 'Escape') {
         if (state.lineage) exitLineage()
-        else patch({ selected: null })
+        else closePanel()
         return
       }
       const t = e.target
+      const key = e.key.length === 1 ? e.key.toLowerCase() : e.key
       const typing = t instanceof HTMLElement && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName))
       if (typing || e.metaKey || e.ctrlKey || e.altKey) return
       if (pendingG.current) {
         clearTimeout(pendingG.current)
         pendingG.current = undefined
-        if (e.key === 't' || e.key === 'g') patch({ view: e.key === 't' ? 'timeline' : 'graph', lineage: null })
+        if (key === 't' || key === 'g') patch({ view: key === 't' ? 'timeline' : 'graph', lineage: null })
         return
       }
       const inTimeline = state.view === 'timeline'
-      if (e.key === '/') {
+      const inRow = t instanceof HTMLElement && !!t.closest('[data-row]')
+      if (key === '/') {
         e.preventDefault()
         document.getElementById('filter')?.focus()
-      } else if (e.key === '?') setHelp(true)
-      else if (e.key === 'g') pendingG.current = setTimeout(() => { pendingG.current = undefined }, 1000)
-      else if (e.key === 'l') {
+      } else if (key === '?') setHelp(true)
+      else if (key === 'g') pendingG.current = setTimeout(() => { pendingG.current = undefined }, 1000)
+      else if (key === 'l') {
         const id = currentId()
         if (id) openLineage(id)
-      } else if (inTimeline && (e.key === 'j' || e.key === 'ArrowDown')) {
+      } else if (inTimeline && (key === 'j' || (key === 'ArrowDown' && inRow))) {
         e.preventDefault()
         step(1)
-      } else if (inTimeline && (e.key === 'k' || e.key === 'ArrowUp')) {
+      } else if (inTimeline && (key === 'k' || (key === 'ArrowUp' && inRow))) {
         e.preventDefault()
         step(-1)
       }
     }
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
-  }, [state.lineage, state.selected, state.view, palette, help, listed, exitLineage, patch, select, openLineage])
+  }, [state.lineage, state.selected, state.view, palette, help, listed, exitLineage, closePanel, patch, select, openLineage])
+
+  const onEmptyAction = (does: NonNullable<EmptyState['action']>['does']) => {
+    if (does === 'clear-filter') setFilter('')
+    else if (does === 'show-attention-off') patch({ attn: false })
+    else patch({ hidden: new Set() })
+  }
 
   const props: ViewProps = { ix, rows: listed, state, fresh, filter, onSelect: select, onLineage: openLineage }
   return (
     <div className="flex h-full flex-col">
       <TopBar
         title={data?.title ?? ''} state={state} lineageSize={lineageSize} live={live} updatedAt={updatedAt}
-        shown={rows.length} matching={filtering ? listed.length : null} total={data?.records.length ?? 0} counts={counts} attention={attention}
+        shown={drawn ?? rows.length} matching={filtering ? listed.length : null} total={scoped.length} counts={counts} attention={attention}
         filter={filter} theme={theme} onState={patch} onExitLineage={exitLineage} onFilter={setFilter}
         onSearch={() => setPalette(true)} onTheme={setTheme}
       />
       <main className="flex min-h-0 flex-1">
         <div className="relative min-w-0 flex-1">
-          {!data ? <Empty title="Connecting" body="Waiting for docket graph --web." />
-            : listed.length === 0 && !state.lineage ? <Empty title="Nothing to show" body="No record matches the filters." />
+          {!data ? (failed ? <Empty state={UNREACHABLE} /> : <Skeleton />)
+            : listed.length === 0 && !state.lineage ? <Empty state={explainEmpty({ total: scoped.length, hidden: state.hidden, attn: state.attn, filter, listedBeforeFilter: rows.length })} onAction={onEmptyAction} />
             : state.view === 'timeline' ? <TimelineView {...props} />
-            : <GraphView {...props} exportRef={exportRef} colorMode={theme} onDir={dir => patch({ dir })} />}
+            : <GraphView {...props} exportRef={exportRef} colorMode={theme} onDir={dir => patch({ dir })} onArr={arr => patch({ arr })} />}
         </div>
-        {state.selected && <DetailPanel ix={ix} id={state.selected} onClose={() => patch({ selected: null })} lineage={state.lineage} onJump={select} onLineage={openLineage} onExitLineage={exitLineage} />}
+        {state.selected && <DetailPanel ix={ix} id={state.selected} onClose={closePanel} lineage={state.lineage} onJump={select} onLineage={openLineage} onExitLineage={exitLineage} />}
       </main>
       <KeyHelp open={help} onOpenChange={setHelp} />
       <SearchPalette
-        open={palette} onOpenChange={setPalette} records={data?.records ?? []} selected={state.selected} onPick={id => select(id)} onLineage={openLineage}
-        commands={buildCommands({ state, patch, theme, setTheme, openLineage, copyLink: () => void navigator.clipboard?.writeText(location.href) })}
+        open={palette} onOpenChange={setPalette} records={scoped} selected={state.selected} onPick={id => select(id)} onLineage={openLineage}
+        commands={buildCommands({ state, patch, theme, setTheme, openLineage, copyLink: () => void navigator.clipboard?.writeText(location.href), exportGraph: state.view === 'graph' ? f => exportRef.current?.(f) : undefined })}
       />
 
     </div>
   )
 }
 
-function Empty({ title, body }: { title: string; body: string }) {
+const UNREACHABLE: EmptyState = {
+  title: 'Cannot reach the docket server at this address.',
+  body: 'Start it from the project with',
+  command: 'docket graph --web',
+}
+
+function Empty({ state, onAction }: { state: EmptyState; onAction?(does: NonNullable<EmptyState['action']>['does']): void }) {
   return (
-    <div className="grid h-full place-content-center text-center text-muted-foreground">
-      <b className="mb-1 font-medium text-foreground">{title}</b>
-      {body}
+    <div className="grid h-full place-content-center justify-items-center gap-2 px-6 text-center text-muted-foreground">
+      <b className="font-medium text-foreground">{state.title}</b>
+      <span>{state.body}</span>
+      {state.command && <code className="rounded-md border border-rule bg-surface px-2.5 py-1 font-mono text-ink-2">{state.command}</code>}
+      {state.action && onAction && (
+        <button className="mt-1 rounded-md border border-rule px-3 py-1 text-foreground hover:bg-surface focus-visible:outline-2" onClick={() => onAction(state.action!.does)}>
+          {state.action.label}
+        </button>
+      )}
+    </div>
+  )
+}
+
+function Skeleton() {
+  return (
+    <div role="status" aria-label="Connecting to the docket server" className="animate-pulse">
+      {Array.from({ length: 12 }, (_, i) => (
+        <div key={i} className="grid h-[30px] grid-cols-[44px_6ch_minmax(0,1fr)] items-center gap-x-2.5 px-3">
+          <span className="h-2.5 rounded-sm bg-surface" />
+          <span className="h-2.5 rounded-sm bg-surface" />
+          <span className="h-2.5 rounded-sm bg-surface" style={{ width: `${40 + ((i * 37) % 45)}%` }} />
+        </div>
+      ))}
     </div>
   )
 }
