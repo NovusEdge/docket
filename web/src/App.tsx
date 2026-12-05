@@ -4,7 +4,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { SearchPalette } from '@/components/search-palette'
 import { TopBar } from '@/components/top-bar'
 import { GraphView } from '@/graph/graph-view'
-import { buildIndex, kindCounts, lineageOf, matchesFilter, visibleRecords, type DocketRecord, type LedgerIndex } from '@/lib/model'
+import { attentionCount, buildIndex, kindCounts, lineageOf, matchesFilter, needsAttention, visibleRecords, type DocketRecord, type LedgerIndex } from '@/lib/model'
 import { useTheme } from '@/lib/theme'
 import { dropMissing, parseState, writeState, type ViewState } from '@/lib/url-state'
 import { useLedger } from '@/lib/use-ledger'
@@ -41,12 +41,13 @@ export default function App() {
   const ix = useMemo(() => buildIndex(data?.records ?? []), [data])
   // Derived during render: a stale ?lineage= or ?selected= must never reach a view.
   const state = data ? dropMissing(raw, ix) : raw
-  const rows = useMemo(() => (data ? visibleRecords(data, state.hidden) : []), [data, state.hidden])
+  const rows = useMemo(() => (data ? visibleRecords(data, state.hidden, state.attn) : []), [data, state.hidden, state.attn])
   // The timeline drops non-matching rows; the graph keeps all of them and dims.
   const needle = filter.trim().toLowerCase()
   const filtering = !!needle && state.view === 'timeline'
   const listed = useMemo(() => (filtering ? rows.filter(r => matchesFilter(r, needle)) : rows), [rows, needle, filtering])
   const counts = useMemo(() => kindCounts(data?.records ?? []), [data])
+  const attention = useMemo(() => attentionCount(data?.records ?? []), [data])
   const lineageSize = useMemo(() => (state.lineage ? lineageOf(ix, state.lineage).size : 0), [ix, state.lineage])
 
   const patch = useCallback((p: Partial<ViewState>) => setState(s => ({ ...s, ...p })), [])
@@ -88,7 +89,7 @@ export default function App() {
       const hidden = new Set(s.hidden)
       hidden.delete(r.kind)
       if (r.retired_by) hidden.delete('retired')
-      return { ...s, selected: id, hidden }
+      return { ...s, selected: id, hidden, attn: s.attn && needsAttention(r) }
     })
   }, [ix])
   const openLineage = useCallback((id: string) => {
@@ -156,7 +157,7 @@ export default function App() {
     <div className="flex h-full flex-col">
       <TopBar
         title={data?.title ?? ''} state={state} lineageSize={lineageSize} live={live} updatedAt={updatedAt}
-        shown={rows.length} matching={filtering ? listed.length : null} total={data?.records.length ?? 0} counts={counts}
+        shown={rows.length} matching={filtering ? listed.length : null} total={data?.records.length ?? 0} counts={counts} attention={attention}
         filter={filter} theme={theme} onState={patch} onExitLineage={exitLineage} onFilter={setFilter}
         onSearch={() => setPalette(true)} onTheme={setTheme}
       />

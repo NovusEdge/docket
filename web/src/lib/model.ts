@@ -68,10 +68,10 @@ export const matchesFilter = (r: DocketRecord, needle: string) => r.id.includes(
 export type Hidden = Set<Kind | 'retired'>
 
 /** Newest first, the order the timeline lists them in. */
-export function visibleRecords(p: Payload, hidden: Hidden): DocketRecord[] {
+export function visibleRecords(p: Payload, hidden: Hidden, attention = false): DocketRecord[] {
   const shown = p.shown ? new Set(p.shown) : null
   return p.records
-    .filter(r => (!shown || shown.has(r.id)) && !hidden.has(r.kind) && !(hidden.has('retired') && isRetired(r)))
+    .filter(r => (!shown || shown.has(r.id)) && !hidden.has(r.kind) && !(hidden.has('retired') && isRetired(r)) && (!attention || needsAttention(r)))
     .sort((a, b) => b.ts.localeCompare(a.ts) || b.id.localeCompare(a.id))
 }
 
@@ -118,13 +118,20 @@ export function chipsFor(ix: LedgerIndex, id: string): Chip[] {
 
 export const linkCount = (chips: Chip[]) => chips.reduce((n, c) => n + (c.kind === 'count' ? c.n : 1), 0)
 
+/** Why a record needs a reader's attention, most urgent first. */
 export function problemsOf(r: DocketRecord): string[] {
   const p: string[] = []
-  if (r.support === 'unsupported') p.push('unsupported')
-  if (r.review_owed?.length) p.push('review owed')
+  if (r.state === 'open') p.push('open')
   if (r.state === 'disputed') p.push('disputed')
+  if (r.state === 'unassessed') p.push('unassessed')
+  if (r.review_owed?.length) p.push('review owed')
+  if (r.support === 'unsupported') p.push('unsupported')
   return p
 }
+
+/** A retired record is settled history, so it never asks for attention. */
+export const needsAttention = (r: DocketRecord) => !isRetired(r) && problemsOf(r).length > 0
+export const attentionCount = (records: DocketRecord[]) => records.filter(needsAttention).length
 
 /** Toggle labels: a retired record counts under Retired only, so the four numbers add up to the ledger. */
 export function kindCounts(records: DocketRecord[]): Record<Kind | 'retired', number> {

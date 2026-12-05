@@ -8,7 +8,7 @@ test('the default state writes an empty query', () => {
 })
 
 test('a state round-trips through the query string', () => {
-  const s = { view: 'graph' as const, lineage: 'd8', dir: 'DOWN' as const, selected: 'd9', hidden: new Set(['claim' as const]) }
+  const s = { view: 'graph' as const, lineage: 'd8', dir: 'DOWN' as const, selected: 'd9', hidden: new Set(['claim' as const]), attn: true }
   expect(parseState(writeState(s))).toEqual(s)
 })
 
@@ -35,6 +35,12 @@ test('a state with nothing missing comes back unchanged', () => {
 
 test('links written before this pass still open', () => {
   expect(parseState('?view=graph&selected=d1&lineage=d1&hide=claim,retired&dir=DOWN&unknown=1')).toEqual({
-    view: 'graph', lineage: 'd1', dir: 'DOWN', selected: 'd1', hidden: new Set(['claim', 'retired']),
+    view: 'graph', lineage: 'd1', dir: 'DOWN', selected: 'd1', hidden: new Set(['claim', 'retired']), attn: false,
   })
+})
+
+test('needs-attention is written only when on', () => {
+  expect(writeState({ ...DEFAULT_STATE, attn: true })).toBe('?attn=1')
+  expect(parseState('?attn=1').attn).toBe(true)
+  expect(parseState('?attn=0').attn).toBe(false)
 })

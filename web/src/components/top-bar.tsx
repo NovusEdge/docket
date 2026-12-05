@@ -30,6 +30,8 @@ export interface TopBarProps {
   /** Rows left by the text filter, or null while it does not narrow the list. */
   matching: number | null
   counts: Record<ToggleKey, number>
+  /** Live records that need attention, whatever else is filtered. */
+  attention: number
   /** HH:MM of the last successful poll; null before the first one. */
   updatedAt: string | null
   filter: string
@@ -89,6 +91,16 @@ export function TopBar(p: TopBarProps) {
               </button>
             )
           })}
+          <button
+            aria-pressed={p.state.attn} onClick={() => p.onState({ attn: !p.state.attn })}
+            className={cn('flex items-baseline gap-1.5 rounded-sm px-2 py-0.5 text-attn hover:bg-attn-bg', p.state.attn && 'bg-attn-bg')}
+          >
+            <b className="font-medium">
+              <span className="max-[1199px]:hidden">Needs attention</span>
+              <span className="min-[1200px]:hidden">Attn</span>
+            </b>
+            <span className="font-mono tabular-nums">{p.attention}</span>
+          </button>
         </div>
         <div className="flex-1" />
         <span className="tabular-nums text-ink-2">

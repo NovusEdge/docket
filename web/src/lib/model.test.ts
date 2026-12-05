@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { buildIndex, chipsFor, matchesFilter, kindCounts, inLinks, linkCount, lineageOf, outLinks, problemsOf, visibleRecords, type DocketRecord } from './model'
+import { attentionCount, buildIndex, chipsFor, needsAttention, matchesFilter, kindCounts, inLinks, linkCount, lineageOf, outLinks, problemsOf, visibleRecords, type DocketRecord } from './model'
 
 const rec = (id: string, extra: Partial<DocketRecord> = {}): DocketRecord => ({
   id, kind: id.startsWith('c') ? 'claim' : id.startsWith('q') ? 'question' : 'decision',
@@ -76,9 +76,33 @@ describe('chipsFor', () => {
   })
 })
 
-test('problemsOf names unsupported, owed review and disputed', () => {
-  expect(problemsOf(rec('c1', { support: 'unsupported', review_owed: [{}], state: 'disputed' }))).toEqual(['unsupported', 'review owed', 'disputed'])
-  expect(problemsOf(rec('c2'))).toEqual([])
+describe('problemsOf', () => {
+  test('names every reason a record needs attention, in a fixed order', () => {
+    expect(problemsOf(rec('c1', { support: 'unsupported', review_owed: [{}], state: 'disputed' }))).toEqual(['disputed', 'review owed', 'unsupported'])
+    expect(problemsOf(rec('q1', { state: 'open' }))).toEqual(['open'])
+    expect(problemsOf(rec('c3', { state: 'unassessed', support: 'unsupported' }))).toEqual(['unassessed', 'unsupported'])
+    expect(problemsOf(rec('c2'))).toEqual([])
+  })
+
+  test('a resolved question and an empty review list are fine', () => {
+    expect(problemsOf(rec('q2', { state: 'resolved', review_owed: [] }))).toEqual([])
+  })
+})
+
+describe('needsAttention', () => {
+  const records = [
+    rec('q1', { state: 'open' }), rec('d1', { review_owed: [{}] }), rec('d2'),
+    rec('d3', { state: 'disputed', retired_by: 'd9' }), rec('c1', { support: 'unsupported' }),
+  ]
+  test('retired records are left out', () => {
+    expect(records.filter(needsAttention).map(r => r.id)).toEqual(['q1', 'd1', 'c1'])
+    expect(attentionCount(records)).toBe(3)
+  })
+  test('visibleRecords narrows to them on request', () => {
+    const p = { records, shown: null, title: '' }
+    expect(visibleRecords(p, new Set(), true).map(r => r.id).sort()).toEqual(['c1', 'd1', 'q1'])
+    expect(visibleRecords(p, new Set(), false)).toHaveLength(5)
+  })
 })
 
 describe('kindCounts', () => {
