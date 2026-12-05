@@ -1,28 +1,31 @@
 import { ArrowDown, ArrowUp } from 'lucide-react'
-import { memo, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useLayoutEffect, useEffect, useMemo, useRef, useState } from 'react'
 import type { ViewProps } from '@/App'
-import { IdBadge, LinkChips, ProblemBadges } from '@/components/record-bits'
-import { assignLanes } from '@/lib/lanes'
-import { branchOf, isRetired, neighbours, otherEnd, type DocketRecord, type LedgerIndex } from '@/lib/model'
+import { Highlight, IdBadge, ProblemBadges, RelationText } from '@/components/record-bits'
+import { assignLanes, laneColor } from '@/lib/lanes'
+import { branchOf, chipsFor, isRetired, linkCount, neighbours, otherEnd, type DocketRecord, type LedgerIndex } from '@/lib/model'
 import { cn } from '@/lib/utils'
-import { DAY_H, layoutRows, offscreenPills, ROW_H, type Pill } from './geometry'
+import { layoutRows, offscreenPills, ROW_H, type Pill } from './geometry'
 import { gutterWidth, LaneGutter } from './lane-gutter'
 
 const KIND_LABEL = { sup: 'supersession', ans: 'answer', supp: 'support', dep: 'dependency' } as const
 const fmtDay = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
-const matches = (r: DocketRecord, t: string) => r.id.includes(t) || r.text.toLowerCase().includes(t)
 
-export function TimelineView({ ix, rows, state, fresh, filter, onSelect, onLineage }: ViewProps) {
+export function TimelineView({ ix, rows, state, fresh, filter, onSelect }: ViewProps) {
   const scroller = useRef<HTMLDivElement>(null)
   const [hover, setHover] = useState<string | null>(null)
   const [view, setView] = useState({ top: 0, bottom: 0 })
-  const { items, centre, height } = useMemo(() => layoutRows(rows), [rows])
+  const [width, setWidth] = useState(0)
+  const { days, centre, height } = useMemo(() => layoutRows(rows), [rows])
   const lanes = useMemo(() => assignLanes(rows), [rows])
   const gutter = gutterWidth(lanes)
   const focus = hover ?? state.selected
   const related = useMemo(() => new Set(focus ? neighbours(ix, focus).map(l => otherEnd(l, focus)) : []), [ix, focus])
   const pills = focus ? offscreenPills(ix, focus, centre, view.top + 10, view.bottom - 10) : null
   const t = filter.trim().toLowerCase()
+  const branchLabels = useMemo(() => branchRuns(rows, lanes.lane), [rows, lanes])
+  // One tab stop for the whole list: the open record, else the first row.
+  const tabStopId = rows.some(r => r.id === state.selected) ? state.selected : rows[0]?.id
   const centreRef = useRef(centre)
   centreRef.current = centre
 
@@ -46,6 +49,14 @@ export function TimelineView({ ix, rows, state, fresh, filter, onSelect, onLinea
     }
   }, [focus])
 
+  useEffect(() => {
+    const el = scroller.current
+    if (!el) return
+    const ro = new ResizeObserver(() => setWidth(el.clientWidth))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+
   // Only a change of selection scrolls; a poll that rebuilds the layout must
   // leave the reader where they are.
   useEffect(() => {
@@ -58,25 +69,25 @@ export function TimelineView({ ix, rows, state, fresh, filter, onSelect, onLinea
 
   return (
     <div className="absolute inset-0">
-      <div ref={scroller} className="absolute inset-0 overflow-auto">
-        <div className="relative" style={{ height: height + 60 }}>
+      <div ref={scroller} className="absolute inset-0 scroll-pt-7 overflow-auto">
+        <div className="relative mx-auto max-w-[1100px] pb-[60px]">
           <LaneGutter rows={rows} lanes={lanes} centre={centre} height={height} />
-          {items.map(item => item.type === 'day' ? (
-            <div
-              key={`day-${item.day}`}
-              className="absolute inset-x-0 flex items-end border-t bg-background px-4 pb-1.5 text-xs font-semibold text-muted-foreground"
-              style={{ top: item.y, height: DAY_H }}
-            >
-              {fmtDay(item.day)}
-              <small className="ml-2 font-normal">· {item.count} records</small>
-            </div>
-          ) : (
-            <Row
-              key={item.record.id} ix={ix} record={item.record} y={item.y} gutter={gutter}
-              selected={state.selected === item.record.id} related={related.has(item.record.id)}
-              fresh={fresh.has(item.record.id)} dim={!!t && !matches(item.record, t)}
-              onSelect={onSelect} onLineage={onLineage} onHover={setHover}
-            />
+          {days.map(d => (
+            <section key={d.day} style={{ height: d.height, contentVisibility: 'auto', containIntrinsicBlockSize: d.height }}>
+              <div className="sticky top-0 z-[2] box-border flex h-7 items-end gap-2 border-t bg-paper px-3 pb-1 text-xs font-semibold">
+                {fmtDay(d.day)}
+                <small className="font-normal text-ink-3">· {d.rows.length} {d.rows.length === 1 ? 'record' : 'records'}</small>
+              </div>
+              {d.rows.map(({ record }) => (
+                <Row
+                  key={record.id} ix={ix} record={record} gutter={gutter} width={width}
+                  branchLabel={branchLabels.get(record.id)}
+                  selected={state.selected === record.id} related={related.has(record.id)}
+                  fresh={fresh.has(record.id)} needle={t} tabStop={record.id === tabStopId}
+                  onSelect={onSelect} onHover={setHover}
+                />
+              ))}
+            </section>
           ))}
         </div>
       </div>
@@ -86,39 +97,75 @@ export function TimelineView({ ix, rows, state, fresh, filter, onSelect, onLinea
   )
 }
 
-const Row = memo(function Row({ ix, record: r, y, gutter, selected, related, fresh, dim, onSelect, onLineage, onHover }: {
+// The first row of each run of one non-main branch carries the branch name.
+function branchRuns(rows: DocketRecord[], lane: Map<string, number>) {
+  const labels = new Map<string, { name: string; colour: string }>()
+  let prev = ''
+  for (const r of rows) {
+    const b = branchOf(r)
+    if (b !== prev && b !== 'main') labels.set(r.id, { name: b, colour: laneColor(lane.get(b) ?? 0) })
+    prev = b
+  }
+  return labels
+}
+
+const Row = memo(function Row({ ix, record: r, gutter, width, branchLabel, selected, related, fresh, needle, tabStop, onSelect, onHover }: {
   ix: LedgerIndex
   record: DocketRecord
-  y: number
   gutter: number
+  width: number
+  branchLabel?: { name: string; colour: string }
   selected: boolean
   related: boolean
   fresh: boolean
-  dim: boolean
+  needle: string
+  tabStop: boolean
   onSelect(id: string): void
-  onLineage(id: string): void
   onHover(id: string | null): void
 }) {
+  const chips = useMemo(() => chipsFor(ix, r.id), [ix, r.id])
+  const row = useRef<HTMLDivElement>(null)
+  const measure = useRef<HTMLSpanElement>(null)
+  const [collapsed, setCollapsed] = useState(false)
+  // Relations take at most 40% of the row; past that they fold into "N links".
+  useLayoutEffect(() => {
+    if (row.current && measure.current) setCollapsed(measure.current.offsetWidth > row.current.clientWidth * 0.4)
+  }, [chips, width, branchLabel])
   return (
     <div
+      ref={row}
+      role="button"
+      data-row={r.id}
+      tabIndex={tabStop ? 0 : -1}
+      aria-current={selected || undefined}
+      onKeyDown={e => {
+        if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+          e.preventDefault()
+          onSelect(r.id)
+        }
+      }}
       className={cn(
-        'absolute inset-x-0 flex cursor-pointer items-center gap-2 pr-4 transition-opacity hover:bg-muted/50',
-        selected && 'bg-link/9 hover:bg-link/9',
-        related && 'bg-link/4',
-        fresh && 'ring-2 ring-inset ring-link',
-        dim && 'opacity-35',
+        'grid h-[30px] cursor-pointer outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink grid-cols-[44px_6ch_minmax(0,1fr)_fit-content(40%)] items-center gap-x-2.5 pr-3 transition-colors hover:bg-surface',
+        (selected || related) && 'bg-surface',
+        selected && 'shadow-[inset_0_0_0_1px_var(--ink)]',
+        fresh && 'bg-attn-bg',
       )}
-      style={{ top: y, height: ROW_H, paddingLeft: gutter }}
+      style={{ marginLeft: gutter }}
       onClick={() => onSelect(r.id)}
       onMouseEnter={() => onHover(r.id)}
       onMouseLeave={() => onHover(null)}
     >
-      <span className="w-10 shrink-0 font-mono text-[11px] text-muted-foreground">{r.ts.slice(11, 16)}</span>
-      <IdBadge record={r} />
-      <span className={cn('min-w-0 truncate', isRetired(r) && 'text-muted-foreground line-through')}>{r.text}</span>
-      {branchOf(r) !== 'main' && <span className="shrink-0 rounded-full border px-1.5 font-mono text-[11px] text-muted-foreground">{branchOf(r)}</span>}
-      <LinkChips ix={ix} id={r.id} onJump={onSelect} onLineage={onLineage} />
-      <ProblemBadges record={r} />
+      <span className="pl-1.5 font-mono tabular-nums text-ink-3">{r.ts.slice(11, 16)}</span>
+      <IdBadge record={r} inverted={selected} className="justify-self-start" />
+      <span className={cn('min-w-0 truncate', isRetired(r) && 'text-ink-3')}><Highlight text={r.text} needle={needle} /></span>
+      <span className="flex min-w-0 justify-end gap-2.5 overflow-hidden text-ink-3">
+        {branchLabel && <span className="shrink-0 font-mono" style={{ color: branchLabel.colour }}>{branchLabel.name}</span>}
+        <ProblemBadges record={r} />
+        {collapsed ? <span className="shrink-0 whitespace-nowrap">{linkCount(chips)} links</span> : <RelationText chips={chips} onJump={onSelect} />}
+      </span>
+      <span ref={measure} aria-hidden className="pointer-events-none invisible absolute flex gap-2.5 whitespace-nowrap">
+        {chips.map(c => <span key={c.label}>{c.label}</span>)}
+      </span>
     </div>
   )
 })
@@ -127,18 +174,18 @@ function Pills({ list, more, up, onJump }: { list: Pill[]; more: number; up: boo
   if (!list.length) return null
   const Arrow = up ? ArrowUp : ArrowDown
   return (
-    <div className={cn('pointer-events-none absolute left-1/2 z-10 flex -translate-x-1/2 gap-1.5', up ? 'top-2.5' : 'bottom-2.5')}>
+    <div className={cn('pointer-events-none absolute left-1/2 z-10 flex w-max -translate-x-1/2 gap-1.5', up ? 'top-2.5' : 'bottom-2.5')}>
       {list.map(p => (
         <button
           key={p.id} onClick={() => onJump(p.id)}
-          className="pointer-events-auto inline-flex h-7 items-center gap-1.5 rounded-full border bg-background px-2.5 text-xs text-muted-foreground shadow-md hover:border-ring hover:text-foreground"
+          className="pointer-events-auto inline-flex h-7 items-center whitespace-nowrap gap-1.5 rounded-sm border bg-paper px-2.5 text-xs text-ink-2 shadow-md hover:border-ink hover:text-ink"
         >
           <Arrow className="size-3" />
           <b className="font-mono font-medium">{p.id}</b>
           {KIND_LABEL[p.kind]} · {p.rows} rows
         </button>
       ))}
-      {more > 0 && <span className="inline-flex h-7 items-center rounded-full border bg-background px-2.5 text-xs text-muted-foreground shadow-md">+{more} more</span>}
+      {more > 0 && <span className="inline-flex h-7 items-center rounded-sm border bg-paper px-2.5 text-xs text-ink-2 shadow-md">+{more} more</span>}
     </div>
   )
 }

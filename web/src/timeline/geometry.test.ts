@@ -4,17 +4,30 @@ import { DAY_H, layoutRows, offscreenPills, ROW_H } from './geometry'
 
 const rec = (id: string, ts: string, extra: Partial<DocketRecord> = {}): DocketRecord => ({ id, kind: 'decision', state: 'adopted', text: id, ts, ...extra })
 
-test('a day header precedes each day and rows stack under it', () => {
-  const { items, centre, height } = layoutRows([rec('d1', '2026-09-06T10:00'), rec('d2', '2026-09-06T11:00'), rec('d3', '2026-09-07T09:00')])
-  expect(items.map(i => i.type)).toEqual(['day', 'row', 'row', 'day', 'row'])
-  expect(items[0]).toEqual({ type: 'day', day: '2026-09-06', count: 2, y: 0 })
-  expect(centre.get('d1')).toBe(DAY_H + ROW_H / 2)
-  expect(centre.get('d3')).toBe(2 * DAY_H + 2 * ROW_H + ROW_H / 2)
+test('rows are grouped into one section per day, each as tall as its header plus its rows', () => {
+  const { days, centre, height } = layoutRows([rec('d3', '2026-09-07T09:00'), rec('d2', '2026-09-06T11:00'), rec('d1', '2026-09-06T10:00')])
+  expect(days.map(d => [d.day, d.y, d.height, d.rows.map(r => r.record.id)])).toEqual([
+    ['2026-09-07', 0, DAY_H + ROW_H, ['d3']],
+    ['2026-09-06', DAY_H + ROW_H, DAY_H + 2 * ROW_H, ['d2', 'd1']],
+  ])
+  expect(days[1].rows.map(r => r.y)).toEqual([2 * DAY_H + ROW_H, 2 * DAY_H + 2 * ROW_H])
+  expect(centre.get('d3')).toBe(DAY_H + ROW_H / 2)
+  expect(centre.get('d1')).toBe(2 * DAY_H + 2 * ROW_H + ROW_H / 2)
   expect(height).toBe(2 * DAY_H + 3 * ROW_H)
 })
 
+test('the sections tile the height with no gap, so flow layout matches the lane geometry', () => {
+  const { days, height } = layoutRows([rec('d3', '2026-09-08T09:00'), rec('d2', '2026-09-08T08:00'), rec('d1', '2026-09-06T10:00')])
+  let y = 0
+  for (const d of days) {
+    expect(d.y).toBe(y)
+    y += d.height
+  }
+  expect(y).toBe(height)
+})
+
 test('no rows lay out to nothing', () => {
-  expect(layoutRows([])).toEqual({ items: [], centre: new Map(), height: 0 })
+  expect(layoutRows([])).toEqual({ days: [], centre: new Map(), height: 0 })
 })
 
 test('linked rows out of view split above and below, capped at four', () => {

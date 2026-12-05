@@ -2,7 +2,7 @@ import { branchOf, type DocketRecord } from './model'
 
 export interface LaneLayout { lane: Map<string, number>; span: Map<string, [number, number]>; count: number }
 
-// Each branch takes the leftmost lane that is free over its active span, as
+// Rows may come in either order. Each branch takes the leftmost lane that is free over its active span, as
 // git graph renderers do, so finished branches give their lane back.
 export function assignLanes(rows: DocketRecord[]): LaneLayout {
   const span = new Map<string, [number, number]>()
@@ -25,5 +25,5 @@ export function assignLanes(rows: DocketRecord[]): LaneLayout {
   return { lane, span, count: lane.size ? Math.max(...lane.values()) + 1 : 0 }
 }
 
-const BRANCH_COLORS = ['#0ea5e9', '#a855f7', '#f97316', '#10b981', '#ec4899', '#eab308', '#6366f1']
-export const laneColor = (l: number) => (l === 0 ? 'var(--lane-0)' : BRANCH_COLORS[(l - 1) % BRANCH_COLORS.length])
+// --lane-1 to --lane-7 are defined per theme in index.css.
+export const laneColor = (l: number) => `var(--lane-${l === 0 ? 0 : ((l - 1) % 7) + 1})`

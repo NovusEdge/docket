@@ -14,6 +14,16 @@ test('main is lane 0 and a finished branch frees its lane', () => {
   expect(count).toBe(3)
 })
 
+test('newest-first input gives the same lanes as oldest-first', () => {
+  const rows = [row('1', 'main'), row('2', 'a'), row('3', 'a'), row('4', 'b'), row('5', 'c'), row('6', 'b'), row('7', 'main')]
+  const up = assignLanes(rows)
+  const down = assignLanes([...rows].reverse())
+  expect(down.count).toBe(up.count)
+  expect(down.lane.get('main')).toBe(0)
+  expect(down.lane.get('b')).toBe(1)
+  expect(down.lane.get('a')).toBe(down.lane.get('c') === 2 ? 1 : 2)
+})
+
 test('records with no branch sit on main and give one lane', () => {
   const { lane, count } = assignLanes([row('1', null), row('2', ''), row('3', 'main')])
   expect([...lane.keys()]).toEqual(['main'])

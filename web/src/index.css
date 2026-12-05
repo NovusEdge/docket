@@ -3,42 +3,58 @@
 
 @custom-variant dark (&:is(.dark *));
 
+@font-face {
+  font-family: "Atkinson Hyperlegible Next";
+  font-weight: 200 800;
+  font-style: normal;
+  font-display: swap;
+  src: url("./fonts/atkinson-hyperlegible-next-latin-wght-normal.woff2") format("woff2-variations");
+}
+@font-face {
+  font-family: "Atkinson Hyperlegible Mono";
+  font-weight: 200 800;
+  font-style: normal;
+  font-display: swap;
+  src: url("./fonts/atkinson-hyperlegible-mono-latin-wght-normal.woff2") format("woff2-variations");
+}
+
 :root {
-  --radius: 0.625rem;
-  --background: oklch(1 0 0); --foreground: oklch(0.141 0.005 285.823);
-  --card: oklch(1 0 0); --card-foreground: oklch(0.141 0.005 285.823);
-  --popover: oklch(1 0 0); --popover-foreground: oklch(0.141 0.005 285.823);
-  --primary: oklch(0.21 0.006 285.885); --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.967 0.001 286.375); --secondary-foreground: oklch(0.21 0.006 285.885);
-  --muted: oklch(0.967 0.001 286.375); --muted-foreground: oklch(0.552 0.016 285.938);
-  --accent: oklch(0.967 0.001 286.375); --accent-foreground: oklch(0.21 0.006 285.885);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.92 0.004 286.32); --input: oklch(0.92 0.004 286.32); --ring: oklch(0.705 0.015 286.067);
-  --claim: #0284c7; --claim-bg: #e0f2fe;
-  --decision: #7c3aed; --decision-bg: #ede9fe;
-  --question: #d97706; --question-bg: #fef3c7;
-  --link: #2563eb;
-  --lane-0: oklch(0.21 0.006 285.885);
+  --radius: 0.25rem;
+  --paper: oklch(0.985 0.003 95); --surface: oklch(0.962 0.004 95); --rule: oklch(0.895 0.005 95);
+  --ink: oklch(0.22 0.01 95); --ink-2: oklch(0.42 0.01 95); --ink-3: oklch(0.54 0.01 95);
+  --claim: oklch(0.44 0.11 235); --claim-bg: oklch(0.94 0.03 235);
+  --question: oklch(0.45 0.15 310); --question-bg: oklch(0.945 0.035 310);
+  --attn: oklch(0.52 0.17 45); --attn-bg: oklch(0.95 0.045 65);
+  --decision: var(--ink); --decision-bg: var(--surface);
+
+  --background: var(--paper); --foreground: var(--ink);
+  --card: var(--paper); --card-foreground: var(--ink);
+  --popover: var(--paper); --popover-foreground: var(--ink);
+  --primary: var(--ink); --primary-foreground: var(--paper);
+  --secondary: var(--surface); --secondary-foreground: var(--ink);
+  --muted: var(--surface); --muted-foreground: var(--ink-2);
+  --accent: var(--surface); --accent-foreground: var(--ink);
+  --destructive: oklch(0.52 0.19 27);
+  --border: var(--rule); --input: var(--rule); --ring: var(--ink);
+
+  --lane-0: var(--ink-3);
+  --lane-1: oklch(0.6 0.13 200); --lane-2: oklch(0.62 0.14 140); --lane-3: oklch(0.62 0.13 75);
+  --lane-4: oklch(0.6 0.14 20); --lane-5: oklch(0.6 0.13 350); --lane-6: oklch(0.58 0.12 270); --lane-7: oklch(0.6 0.12 170);
 }
 .dark {
-  --background: oklch(0.141 0.005 285.823); --foreground: oklch(0.985 0 0);
-  --card: oklch(0.21 0.006 285.885); --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.21 0.006 285.885); --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.92 0.004 286.32); --primary-foreground: oklch(0.21 0.006 285.885);
-  --secondary: oklch(0.274 0.006 286.033); --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.274 0.006 286.033); --muted-foreground: oklch(0.705 0.015 286.067);
-  --accent: oklch(0.274 0.006 286.033); --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%); --input: oklch(1 0 0 / 15%); --ring: oklch(0.552 0.016 285.938);
-  --claim: #38bdf8; --claim-bg: #0c2a3d;
-  --decision: #a78bfa; --decision-bg: #241a3d;
-  --question: #fbbf24; --question-bg: #3a2a0a;
-  --link: #60a5fa;
-  --lane-0: oklch(0.92 0.004 286.32);
+  --paper: oklch(0.17 0.005 95); --surface: oklch(0.215 0.006 95); --rule: oklch(0.29 0.006 95);
+  --ink: oklch(0.93 0.005 95); --ink-2: oklch(0.76 0.008 95); --ink-3: oklch(0.63 0.008 95);
+  --claim: oklch(0.8 0.1 235); --claim-bg: oklch(0.3 0.05 235);
+  --question: oklch(0.82 0.11 310); --question-bg: oklch(0.31 0.07 310);
+  --attn: oklch(0.8 0.14 65); --attn-bg: oklch(0.32 0.06 60);
+  --destructive: oklch(0.72 0.17 22);
+
+  --lane-1: oklch(0.72 0.12 200); --lane-2: oklch(0.74 0.13 140); --lane-3: oklch(0.76 0.12 75);
+  --lane-4: oklch(0.72 0.13 20); --lane-5: oklch(0.72 0.12 350); --lane-6: oklch(0.72 0.11 270); --lane-7: oklch(0.74 0.11 170);
 }
 
 @theme inline {
-  --radius-sm: calc(var(--radius) - 4px); --radius-md: calc(var(--radius) - 2px); --radius-lg: var(--radius); --radius-xl: calc(var(--radius) + 4px);
+  --radius-sm: calc(var(--radius) - 1px); --radius-md: var(--radius); --radius-lg: calc(var(--radius) + 1px); --radius-xl: calc(var(--radius) + 2px);
   --color-background: var(--background); --color-foreground: var(--foreground);
   --color-card: var(--card); --color-card-foreground: var(--card-foreground);
   --color-popover: var(--popover); --color-popover-foreground: var(--popover-foreground);
@@ -48,16 +64,20 @@
   --color-accent: var(--accent); --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
   --color-border: var(--border); --color-input: var(--input); --color-ring: var(--ring);
+  --color-paper: var(--paper); --color-surface: var(--surface); --color-rule: var(--rule);
+  --color-ink: var(--ink); --color-ink-2: var(--ink-2); --color-ink-3: var(--ink-3);
+  --color-attn: var(--attn); --color-attn-bg: var(--attn-bg);
   --color-claim: var(--claim); --color-claim-bg: var(--claim-bg);
   --color-decision: var(--decision); --color-decision-bg: var(--decision-bg);
   --color-question: var(--question); --color-question-bg: var(--question-bg);
-  --color-link: var(--link);
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Inter, sans-serif;
-  --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  --shadow-sm: none; --shadow-xs: none;
+  --font-sans: "Atkinson Hyperlegible Next", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Atkinson Hyperlegible Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
 
 @layer base {
   * { @apply border-border outline-ring/50; }
   html, body, #root { @apply h-full; }
   body { @apply bg-background text-foreground text-[13px] leading-[1.45] antialiased overflow-hidden; }
+  .font-mono { font-size: 12px; }
 }

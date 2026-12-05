@@ -1,30 +1,34 @@
 import { dayOf, neighbours, otherEnd, type DocketRecord, type LedgerIndex, type LinkKind } from '@/lib/model'
 
-export const ROW_H = 38
-export const DAY_H = 32
+export const ROW_H = 30
+export const DAY_H = 28
 export const LANE_W = 18
 const MAX_PILLS = 4
 
-export type Item = { type: 'day'; day: string; count: number; y: number } | { type: 'row'; record: DocketRecord; y: number }
+export interface DaySection { day: string; y: number; height: number; rows: { record: DocketRecord; y: number }[] }
 
+/**
+ * Rows arrive in display order (newest first). Each day becomes a section as
+ * tall as its header plus its rows, so a section laid out in normal flow
+ * lands exactly where `centre` says; the lane gutter relies on that.
+ */
 export function layoutRows(rows: DocketRecord[]) {
-  const counts = new Map<string, number>()
-  for (const r of rows) counts.set(dayOf(r), (counts.get(dayOf(r)) ?? 0) + 1)
-  const items: Item[] = []
+  const days: DaySection[] = []
   const centre = new Map<string, number>()
   let y = 0
-  let last: string | null = null
   for (const r of rows) {
-    if (dayOf(r) !== last) {
-      last = dayOf(r)
-      items.push({ type: 'day', day: last, count: counts.get(last)!, y })
+    let section = days[days.length - 1]
+    if (section?.day !== dayOf(r)) {
+      section = { day: dayOf(r), y, height: DAY_H, rows: [] }
+      days.push(section)
       y += DAY_H
     }
-    items.push({ type: 'row', record: r, y })
+    section.rows.push({ record: r, y })
+    section.height += ROW_H
     centre.set(r.id, y + ROW_H / 2)
     y += ROW_H
   }
-  return { items, centre, height: y }
+  return { days, centre, height: y }
 }
 
 export interface Pill { id: string; kind: LinkKind; rows: number }

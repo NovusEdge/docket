@@ -62,13 +62,22 @@ export const inLinks = (ix: LedgerIndex, id: string) => ix.in.get(id) ?? []
 export const neighbours = (ix: LedgerIndex, id: string) => [...outLinks(ix, id), ...inLinks(ix, id)]
 export const otherEnd = (l: Link, id: string) => (l.from === id ? l.to : l.from)
 
+/** `needle` is already trimmed and lower-cased. */
+export const matchesFilter = (r: DocketRecord, needle: string) => r.id.includes(needle) || r.text.toLowerCase().includes(needle)
+
 export type Hidden = Set<Kind | 'retired'>
 
-export function visibleRecords(p: Payload, hidden: Hidden): DocketRecord[] {
+/** The records this launch can ever show: the server sends all of them but lists the ids it kept in `shown`. */
+export function scopedRecords(p: Payload): DocketRecord[] {
   const shown = p.shown ? new Set(p.shown) : null
-  return p.records
-    .filter(r => (!shown || shown.has(r.id)) && !hidden.has(r.kind) && !(hidden.has('retired') && isRetired(r)))
-    .sort((a, b) => a.ts.localeCompare(b.ts) || a.id.localeCompare(b.id))
+  return shown ? p.records.filter(r => shown.has(r.id)) : p.records
+}
+
+/** Newest first, the order the timeline lists them in. */
+export function visibleRecords(p: Payload, hidden: Hidden, attention = false): DocketRecord[] {
+  return scopedRecords(p)
+    .filter(r => !hidden.has(r.kind) && !(hidden.has('retired') && isRetired(r)) && (!attention || needsAttention(r)))
+    .sort((a, b) => b.ts.localeCompare(a.ts) || b.id.localeCompare(a.id))
 }
 
 // The record, its supersession chain in both directions, the record's own
@@ -93,31 +102,46 @@ export function lineageOf(ix: LedgerIndex, id: string): Set<string> {
 }
 
 export type Chip =
-  | { kind: 'sup' | 'ans'; dir: 'up' | 'down'; label: string; target: string }
+  | { kind: 'sup' | 'ans'; label: string; target: string }
   | { kind: 'count'; label: string; n: number }
 
 export function chipsFor(ix: LedgerIndex, id: string): Chip[] {
   const out = outLinks(ix, id)
   const inc = inLinks(ix, id)
   const chips: Chip[] = []
-  for (const l of out) if (l.kind === 'sup') chips.push({ kind: 'sup', dir: 'up', label: `replaces ${l.to}`, target: l.to })
-  for (const l of inc) if (l.kind === 'sup') chips.push({ kind: 'sup', dir: 'down', label: `replaced by ${l.from}`, target: l.from })
-  for (const l of out) if (l.kind === 'ans') chips.push({ kind: 'ans', dir: 'up', label: `answers ${l.to}`, target: l.to })
-  for (const l of inc) if (l.kind === 'ans') chips.push({ kind: 'ans', dir: 'down', label: `answered by ${l.from}`, target: l.from })
-  const counts: [Link[], LinkKind, string][] = [
-    [out, 'supp', 'supported by'], [out, 'dep', 'depends on'], [inc, 'supp', 'supports'], [inc, 'dep', 'needed by'],
-  ]
-  for (const [links, kind, label] of counts) {
-    const n = links.filter(l => l.kind === kind).length
+  for (const l of out) if (l.kind === 'sup') chips.push({ kind: 'sup', label: `replaces ${l.to}`, target: l.to })
+  for (const l of inc) if (l.kind === 'sup') chips.push({ kind: 'sup', label: `replaced by ${l.from}`, target: l.from })
+  for (const l of out) if (l.kind === 'ans') chips.push({ kind: 'ans', label: `answers ${l.to}`, target: l.to })
+  for (const l of inc) if (l.kind === 'ans') chips.push({ kind: 'ans', label: `answered by ${l.from}`, target: l.from })
+  const cited: [Link[], string][] = [[out, 'cites'], [inc, 'cited by']]
+  for (const [links, label] of cited) {
+    const n = links.filter(l => l.kind === 'supp' || l.kind === 'dep').length
     if (n) chips.push({ kind: 'count', label: `${label} ${n}`, n })
   }
   return chips
 }
 
+export const linkCount = (chips: Chip[]) => chips.reduce((n, c) => n + (c.kind === 'count' ? c.n : 1), 0)
+
+/** Why a record needs a reader's attention, most urgent first. */
 export function problemsOf(r: DocketRecord): string[] {
   const p: string[] = []
-  if (r.support === 'unsupported') p.push('unsupported')
-  if (r.review_owed?.length) p.push('review owed')
+  if (r.state === 'open') p.push('open')
   if (r.state === 'disputed') p.push('disputed')
+  if (r.state === 'unassessed') p.push('unassessed')
+  if (r.review_owed?.length) p.push('review owed')
+  if (r.support === 'unsupported') p.push('unsupported')
   return p
+}
+
+/** A retired record is settled history, so it never asks for attention. */
+export const attentionMarks = (r: DocketRecord) => (isRetired(r) ? [] : problemsOf(r))
+export const needsAttention = (r: DocketRecord) => attentionMarks(r).length > 0
+export const attentionCount = (records: DocketRecord[]) => records.filter(needsAttention).length
+
+/** Toggle labels: a retired record counts under Retired only, so the four numbers add up to the ledger. */
+export function kindCounts(records: DocketRecord[]): Record<Kind | 'retired', number> {
+  const counts = { claim: 0, decision: 0, question: 0, retired: 0 }
+  for (const r of records) counts[isRetired(r) ? 'retired' : r.kind]++
+  return counts
 }
