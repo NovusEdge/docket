@@ -18,7 +18,7 @@ test:
 # Pinned so a contributor's run and CI's run report the same findings. uvx and
 # `go run` fetch these on demand, so neither is an install requirement.
 ruff := "ruff@0.16.7"
-golangci := "github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.13.2"
+golangci := "github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0"
 
 # rewrite Python and Go to their canonical formatting
 [group('dev')]

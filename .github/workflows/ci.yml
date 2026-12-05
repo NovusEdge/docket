@@ -40,12 +40,12 @@ jobs:
       - name: Lint installer
         uses: golangci/golangci-lint-action@v9
         with:
-          version: v2.13.2
+          version: v2.15.0
           working-directory: installer
       - name: Lint graph viewer
         uses: golangci/golangci-lint-action@v9
         with:
-          version: v2.13.2
+          version: v2.15.0
           working-directory: graph
 
   test:
