@@ -4,6 +4,8 @@ import type { Payload } from './model'
 export function useLedger(intervalMs = 2000) {
   const [data, setData] = useState<Payload | null>(null)
   const [live, setLive] = useState(false)
+  // True from the first failed poll until one succeeds; distinguishes "still connecting" from "never answered".
+  const [failed, setFailed] = useState(false)
   // HH:MM of the last successful poll; a string, so a poll inside the same minute does not re-render.
   const [updatedAt, setUpdatedAt] = useState<string | null>(null)
   const etag = useRef<string | null>(null)
@@ -28,10 +30,14 @@ export function useLedger(intervalMs = 2000) {
         } else if (res.status !== 304) throw new Error(`HTTP ${res.status}`)
         if (!stopped) {
           setLive(true)
+          setFailed(false)
           setUpdatedAt(new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }))
         }
       } catch {
-        if (!stopped) setLive(false)
+        if (!stopped) {
+          setLive(false)
+          setFailed(true)
+        }
       } finally {
         busy = false
       }
@@ -44,5 +50,5 @@ export function useLedger(intervalMs = 2000) {
     }
   }, [intervalMs])
 
-  return { data, live, updatedAt }
+  return { data, live, failed, updatedAt }
 }
