@@ -20,7 +20,7 @@ WINDOW = 10
 
 
 def tool_events(path: Path):
-    """(kind, payload) per tool use and tool result, in transcript order."""
+    """(kind, tool_use_id, payload) per Bash use and tool result, in transcript order."""
     for line in path.read_text(errors="replace").splitlines():
         try:
             message = json.loads(line).get("message") or {}
@@ -31,14 +31,14 @@ def tool_events(path: Path):
             continue
         for block in content:
             if block.get("type") == "tool_use" and block.get("name") == "Bash":
-                yield "use", str((block.get("input") or {}).get("command", ""))
+                yield "use", block.get("id"), str((block.get("input") or {}).get("command", ""))
             elif block.get("type") == "tool_result":
                 body = block.get("content")
                 text = body if isinstance(body, str) else json.dumps(body)
-                yield "result", text
+                yield "result", block.get("tool_use_id"), text
         for key in ("additionalContext",):
             if key in line and MARK in line:
-                yield "inject", line
+                yield "inject", None, line
 
 
 def main() -> None:
@@ -50,8 +50,8 @@ def main() -> None:
     injections = followed = 0
     for path in root.rglob("*.jsonl"):
         pending: list[list] = []
-        last_use_called_docket = False
-        for kind, text in tool_events(path):
+        docket_calls: set[str] = set()
+        for kind, use_id, text in tool_events(path):
             if kind == "inject":
                 block = text[text.find(MARK):]
                 ids = set(INJECTED.findall(block.replace("\\n", "\n")))
@@ -60,16 +60,18 @@ def main() -> None:
                     pending.append([ids, WINDOW])
                 continue
             if kind == "result":
-                # Only the output of a docket command counts; a grep or test
-                # run that prints the same message is not an agent's failure.
-                if last_use_called_docket:
+                # Only the output of a Bash call that ran docket counts; a grep,
+                # test run or file read that prints the same message is not an
+                # agent's failure.
+                if use_id in docket_calls:
                     field_failures += "unknown field(s)" in text
                     refusals["scope"] += "--scope . when it governs" in text
                     refusals["cost"] += "--cost none when reversing" in text
                     refusals["headline"] += "needs at least 4 words" in text
                 continue
             subs = CALL.findall(text)
-            last_use_called_docket = bool(subs) and "grep" not in text and "unittest" not in text
+            if subs and "grep" not in text and "unittest" not in text:
+                docket_calls.add(use_id)
             calls.update(subs)
             helps += text.count("--help") if subs else 0
             batches += "record" in subs
