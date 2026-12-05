@@ -11,7 +11,7 @@ import { exportGraph } from './export'
 import { GraphToolbar } from './graph-toolbar'
 import { RecordNodeView, type RecordNode } from './record-node'
 import { EDGE_LABEL, marker, RoutedEdgeView, type RoutedEdge } from './routed-edge'
-import { UnlinkedList } from './unlinked-list'
+import { UNLINKED_WIDTH, UnlinkedList } from './unlinked-list'
 
 const nodeTypes = { record: RecordNodeView }
 const edgeTypes = { routed: RoutedEdgeView }
@@ -51,6 +51,9 @@ function Graph({ ix, rows, state, fresh, filter, onSelect, exportRef, colorMode,
   // Fixed at the first measurement: a later resize (the detail panel opening) must not relayout under the reader.
   const [aspect, setAspect] = useState<number | null>(null)
   if (aspect === null && size.w > 0) setAspect(roundAspect(size.w, size.h))
+  // Open when the canvas keeps a usable width beside the column; decided once so selecting a record (which narrows the canvas) does not toggle it.
+  const [columnOpen, setColumnOpen] = useState<boolean | null>(null)
+  if (columnOpen === null && size.w > 0) setColumnOpen(size.w - UNLINKED_WIDTH >= 640)
   const dir = state.dir
   const viewKey = `${dir}|${state.lineage ?? ''}`
   const input = useMemo(() => graphInput(ix, rows, state.lineage), [ix, rows, state.lineage])
@@ -81,7 +84,8 @@ function Graph({ ix, rows, state, fresh, filter, onSelect, exportRef, colorMode,
     const { width, height } = box.current.getBoundingClientRect()
     const selected = state.selected ? laid.layout.pos.get(state.selected) : undefined
     if (selected) {
-      flow.setViewport({ x: width / 2 - (selected.x + CARD.w / 2), y: height / 2 - (selected.y + CARD.h / 2), zoom: 1 })
+      const free = width - (columnOpen && laid.input.unlinked.length ? UNLINKED_WIDTH : 0)
+      flow.setViewport({ x: free / 2 - (selected.x + CARD.w / 2), y: height / 2 - (selected.y + CARD.h / 2), zoom: 1 })
       return
     }
     // The newest component opens readable; fitting the whole ledger would shrink the text to nothing.
@@ -171,10 +175,10 @@ function Graph({ ix, rows, state, fresh, filter, onSelect, exportRef, colorMode,
         onNodeMouseLeave={() => setHover(null)}
       >
         <ZoomVar target={box} />
-        {showMap && <MiniMap pannable zoomable position="bottom-right" nodeColor={n => KIND_COLOR[(n as RecordNode).data.record.kind]} />}
+        {showMap && <MiniMap pannable zoomable position="bottom-right" style={{ marginRight: columnOpen && input.unlinked.length ? UNLINKED_WIDTH + 15 : 15 }} nodeColor={n => KIND_COLOR[(n as RecordNode).data.record.kind]} />}
       </ReactFlow>
       <GraphToolbar dir={dir} onDir={onDir} onExport={onExport} status={laid ? null : `Laying out ${input.nodes.length} records`} />
-      {!state.lineage && <UnlinkedList records={input.unlinked} onSelect={onSelect} />}
+      {!state.lineage && <UnlinkedList records={input.unlinked} selected={state.selected} open={!!columnOpen} onToggle={() => setColumnOpen(!columnOpen)} onSelect={onSelect} />}
     </div>
   )
 }
