@@ -174,11 +174,11 @@ function Pills({ list, more, up, onJump }: { list: Pill[]; more: number; up: boo
   if (!list.length) return null
   const Arrow = up ? ArrowUp : ArrowDown
   return (
-    <div className={cn('pointer-events-none absolute left-1/2 z-10 flex -translate-x-1/2 gap-1.5', up ? 'top-2.5' : 'bottom-2.5')}>
+    <div className={cn('pointer-events-none absolute left-1/2 z-10 flex w-max -translate-x-1/2 gap-1.5', up ? 'top-2.5' : 'bottom-2.5')}>
       {list.map(p => (
         <button
           key={p.id} onClick={() => onJump(p.id)}
-          className="pointer-events-auto inline-flex h-7 items-center gap-1.5 rounded-sm border bg-paper px-2.5 text-xs text-ink-2 shadow-md hover:border-ink hover:text-ink"
+          className="pointer-events-auto inline-flex h-7 items-center whitespace-nowrap gap-1.5 rounded-sm border bg-paper px-2.5 text-xs text-ink-2 shadow-md hover:border-ink hover:text-ink"
         >
           <Arrow className="size-3" />
           <b className="font-mono font-medium">{p.id}</b>
