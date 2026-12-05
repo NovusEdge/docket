@@ -34,16 +34,17 @@ it with your team, include `.docket/` in a Git commit.
 For this example, imagine you are adding billing to an existing service:
 
 ```sh
-docket decision "Billing uses Postgres." \
+docket decision "Billing storage uses Postgres." \
   --choice "Postgres" \
   --rationale "We already run Postgres for the rest of the service" \
-  --scope "billing/**"
+  --scope "billing/**" \
+  --cost "A later move needs a data migration."
 ```
 
 In an empty ledger, Docket replies:
 
 ```text
-d1  adopted  Billing uses Postgres.
+d1  adopted  Billing storage uses Postgres.
 ```
 
 `d1` is the record's ID. Your ID may be different if the ledger already has

@@ -110,7 +110,7 @@ the terminal command, graph viewer, and selected agent integrations.
 Record a claim:
 
 ```sh
-docket claim "The service already runs Postgres in production"
+docket claim "The service already runs Postgres in production" --scope .
 ```
 
 Make a decision:
@@ -118,8 +118,13 @@ Make a decision:
 ```sh
 docket decision "The service uses Postgres." \
   --choice "Postgres" \
-  --rationale "Use the database we already operate"
+  --rationale "Use the database we already operate" \
+  --scope . \
+  --cost "A later move needs a schema migration."
 ```
+
+Claims and decisions need `--scope` (`.` means the whole repository). Decisions
+also need `--cost` (`none` when reversing costs nothing beyond the edit).
 
 Leave a question for later:
 

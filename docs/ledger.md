@@ -110,7 +110,9 @@ when their CLI options are omitted, and sets `pinned` to `false`:
 Path scopes use normalized repository-relative paths. A scope containing a
 slash or glob metacharacters uses `fnmatch`; a literal directory scope also
 matches its descendants. A bare component name matches query text only and
-does not create an implicit component-to-file mapping.
+does not create an implicit component-to-file mapping. A comma in a scope
+separates entries except inside `[...]`, so a file whose name contains a comma
+cannot be scoped exactly.
 
 `evidence` is a list of objects. Each object requires a non-empty `ref` and may
 include `checked_at` and `commit` strings. `author` identifies the recorder.

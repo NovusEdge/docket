@@ -16,8 +16,8 @@ A **decision** is a commitment to a choice. Its state is `adopted` (default) or 
 A **question** is an unanswered inquiry. Its recorded state is always `open`.
 
 ```sh
-docket claim "The API requires an idempotency key" --state accepted --evidence https://example.test/api-docs
-docket decision "The service uses Postgres." --choice "Postgres" --alternative "SQLite" \
+docket claim "The API requires an idempotency key" --state accepted --scope src/api/ --evidence https://example.test/api-docs
+docket decision "The service uses Postgres." --choice "Postgres" --alternative "SQLite" --scope . \
   --rationale "The service already runs Postgres in production" --cost "A later change requires a schema migration."
 docket question "Which cache should we use?"
 ```
@@ -41,7 +41,8 @@ A release, a merge or a test result is not a decision; record it as a claim with
 `--answers` links a claim or decision to an earlier question. Only a current accepted claim or applicable adopted decision makes the question's effective state `resolved`.
 
 ```sh
-docket decision "Sessions live in Redis." --choice "Redis, one instance per environment" --answers q1
+docket decision "Sessions live in Redis." --choice "Redis, one instance per environment" --answers q1 \
+  --scope src/session.py --cost "A later move needs a data migration."
 ```
 
 `--supersedes` replaces a same-kind record. References must name earlier records of the right kind; unknown, later, or self references, duplicate IDs, cross-kind supersession, and re-superseding a retired record are rejected.

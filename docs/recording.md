@@ -40,19 +40,26 @@ the evidence for you.
 ## Record the choice and its reason
 
 ```sh
-docket decision "Billing uses Postgres." \
+docket decision "Billing storage uses Postgres." \
   --choice "Postgres" \
   --rationale "Use the database we already operate" \
   --supports c1 \
-  --scope "billing/**"
+  --scope "billing/**" \
+  --cost "A later move needs a data migration."
 ```
 
 This creates `d2`. The `--supports c1` link lets a reader follow the choice back
 to the claim behind it. You can record a decision without a support link when
 there is no earlier record to cite.
 
+Claims and decisions need `--scope PATH`; use `--scope .` when the record
+governs the whole repository. Decisions also need `--cost TEXT`, what happens if
+the choice is wrong; use `--cost none` when reversing it costs nothing beyond
+the edit. A claim or decision needs at least four words of text. Questions are
+exempt. In a batch line the fields are `scope` and `cost`.
+
 For a choice that deserves more explanation, add `--alternative` for another
-option you considered or `--cost` for what would happen if the choice were wrong.
+option you considered.
 Use `--decided-by` when you are recording a choice that someone else made.
 
 ### What recording refuses, and what it only hints about
@@ -68,9 +75,9 @@ Four forms are refused, and the record is not written:
 Leave an optional field empty when you have nothing to add. For example, a
 decision with no competing option can have an empty `alternatives` list.
 
-Docket prints a hint on stderr when `--scope`, `--alternative`, `--rationale`,
-or `--cost` is empty, but still records the entry. Each can be empty for a valid
-reason. [Working with Docket](../skills/docket/SKILL.md) explains when to fill
+Docket prints a hint on stderr when `--alternative`, `--rationale`, or (on a
+question) `--scope` or `--cost` is empty, but still records the entry. Each can
+be empty for a valid reason. [Working with Docket](../skills/docket/SKILL.md) explains when to fill
 each field.
 
 Both checks run when a record is written. Reading a ledger checks structure
@@ -88,11 +95,12 @@ docket question "Which database driver should billing use?" \
 This creates `q3`. Later, link your choice to it:
 
 ```sh
-docket decision "Billing uses psycopg." \
+docket decision "Billing storage uses psycopg." \
   --choice "psycopg" \
   --rationale "Use the driver already configured in the service" \
   --answers q3 \
-  --scope "billing/**"
+  --scope "billing/**" \
+  --cost "Switching drivers later touches every query call."
 ```
 
 This creates `d4`, and `q3` now appears as `resolved`. A current accepted claim
@@ -108,13 +116,14 @@ be adopted and have any required prerequisites available. The
 Add a new decision that names the one it replaces:
 
 ```sh
-docket decision "Billing uses asyncpg." \
+docket decision "Billing storage uses asyncpg." \
   --choice "asyncpg" \
   --rationale "The billing worker now uses an async database interface" \
   --supersedes d4 \
   --supersede-reason revise \
   --answers q3 \
-  --scope "billing/**"
+  --scope "billing/**" \
+  --cost "none"
 ```
 
 This creates `d5`. The old decision disappears from the default list, but
@@ -140,7 +149,8 @@ docket decision "Billing no longer uses a database driver in this service." \
   --state revoked \
   --supersedes d5 \
   --rationale "Billing is moving out of this service" \
-  --scope "billing/**"
+  --scope "billing/**" \
+  --cost "none"
 ```
 
 The previous commitment is now retired. With no current answer left, `q3`
