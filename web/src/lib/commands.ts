@@ -9,17 +9,19 @@ const KIND_TOGGLES: [Kind | 'retired', string][] = [
 ]
 const NEXT_THEME: Record<ThemeChoice, ThemeChoice> = { light: 'dark', dark: 'system', system: 'light' }
 
-export function buildCommands({ state, patch, theme, setTheme, openLineage, copyLink }: {
+export function buildCommands({ state, patch, theme, setTheme, openLineage, copyLink, exportGraph }: {
   state: ViewState
   patch(p: Partial<ViewState>): void
   theme: ThemeChoice
   setTheme(t: ThemeChoice): void
   openLineage(id: string): void
   copyLink(): void
+  /** Given only while the graph is showing. */
+  exportGraph?(format: 'png' | 'svg'): void
 }): PaletteCommand[] {
   const other = state.view === 'timeline' ? 'graph' : 'timeline'
   const commands: PaletteCommand[] = [
-    { label: `Switch to ${other === 'graph' ? 'Graph' : 'Timeline'} view`, run: () => patch({ view: other }) },
+    { label: `Switch to ${other === 'graph' ? 'Graph' : 'Timeline'} view`, run: () => patch({ view: other, lineage: null }) },
   ]
   for (const [kind, noun] of KIND_TOGGLES) {
     const hidden = state.hidden.has(kind)
@@ -34,6 +36,13 @@ export function buildCommands({ state, patch, theme, setTheme, openLineage, copy
     })
   }
   if (state.selected) commands.push({ label: `Show lineage of ${state.selected}`, keys: 'L', run: () => openLineage(state.selected!) })
+  commands.push({ label: state.attn ? 'Show all records' : 'Show only records that need attention', run: () => patch({ attn: !state.attn }) })
+  if (exportGraph) {
+    commands.push(
+      { label: 'Export graph as PNG', run: () => exportGraph('png') },
+      { label: 'Export graph as SVG', run: () => exportGraph('svg') },
+    )
+  }
   commands.push(
     { label: `Change theme (now ${theme})`, run: () => setTheme(NEXT_THEME[theme]) },
     { label: 'Copy link to this view', run: copyLink },
