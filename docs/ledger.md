@@ -249,6 +249,13 @@ with a count and `docket list` for the remainder.
 - Docket keeps propositions and negations whole. Over the ceiling it shortens
   index lines, then trims the lowest-scoring ones, then lists bare IDs.
 
+Under the plugin's SessionStart hook (`docket context --from-hook`), a record
+whose every scope entry is an existing file or an existing directory at least
+two levels deep leaves the index, because the read hook names it when the agent
+opens a file it governs. One header line counts those records by top-level
+directory. A task match among them still renders in full. Every other
+invocation keeps them in the index.
+
 Records rank by an integer score over scope match strength, query term rarity,
 position in the record sequence, pinning, and how many records point at the
 record. An exact path scope outranks an explicit `--query`, and a query outranks

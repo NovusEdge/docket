@@ -7,10 +7,11 @@ here decides what to print, only how a chosen record reads.
 from __future__ import annotations
 
 import hashlib
+from collections import Counter
 from collections.abc import Mapping
 from typing import Any
 
-from docket import support
+from docket import hook_state, support
 from docket.context_model import (
     _clip_metadata,
     _effective_state,
@@ -37,6 +38,16 @@ def _index_line(entry: Mapping[str, Any], detail: int = 40) -> str:
     )
 
 
+def _read_time_line(moved: list[Mapping[str, Any]]) -> str:
+    """Counts of records the read hook delivers, by top-level directory, root files by name."""
+    counts: Counter[str] = Counter()
+    for item in moved:
+        first = hook_state.normal(_list(item.get("scope"))[0])
+        counts[first.split("/")[0] + "/" if "/" in first else first] += 1
+    parts = ", ".join(f"{name} {n}" for name, n in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])))
+    return f"# shown when you read a governed file: {parts}; list one with docket list --where scope:PATH"
+
+
 def _header(
     ledger: str,
     revision: str,
@@ -47,6 +58,7 @@ def _header(
     settings_id: str = "default",
     command: str = "",
     explain: bool = False,
+    read_time_line: str = "",
 ) -> list[str]:
     identity = _clip_metadata(ledger or "ledger", 180)
     lines = [
@@ -71,6 +83,8 @@ def _header(
             # reproducible from its own header.
             digest = hashlib.sha256("\0".join(files).encode("utf-8")).hexdigest()[:8]
             lines.append(f"# files: {len(files)} paths, {digest}: {_clip_metadata(joined, 150)}")
+    if read_time_line:
+        lines.append(read_time_line)
     if not explain:
         return lines
     if all_records:
@@ -94,6 +108,7 @@ def _footer(
     retired_count: int,
     owed_count: int = 0,
     no_match: bool,
+    read_time: bool = False,
 ) -> str:
     """The counts and the caveats that close every briefing."""
 
@@ -113,7 +128,11 @@ def _footer(
     # "partial" almost always, and an index line names a record and gives the
     # command to fetch it, so it is not a gap.
     if no_match:
-        lines.append("# No task matches; the index names every current record.")
+        lines.append(
+            "# No task matches; the index names every current record not shown at read time."
+            if read_time
+            else "# No task matches; the index names every current record."
+        )
         coverage = "no matches found"
     else:
         coverage = (

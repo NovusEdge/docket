@@ -1142,5 +1142,66 @@ class PositionsTests(unittest.TestCase):
         self.assertEqual(offenders, [])
 
 
+class ReadTimeIndexTests(unittest.TestCase):
+    def setUp(self):
+        import tempfile
+
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        (self.root / "src" / "web").mkdir(parents=True)
+        (self.root / "src" / "a.py").write_text("")
+        (self.root / "README.md").write_text("")
+        self.records = projected([
+            entry("d1", "decision", "Module a owns the cache", scope=("src/a.py",)),
+            entry("d2", "decision", "Launch waits for the review", scope=("launch",)),
+            entry("d3", "decision", "The old module kept state", scope=("src/gone.py",)),
+            entry("d4", "decision", "Docs follow one style", scope=("docs/**",)),
+            entry("d5", "decision", "Web code shares one router", scope=("src/web/**",)),
+            entry("d6", "decision", "The readme stays short", scope=("README.md",)),
+            entry("d7", "decision", "Everything is typed", scope=()),
+        ])
+
+    def render(self, **kwargs):
+        return build_context(self.records, ledger="repo", max_chars=6000, **kwargs)
+
+    def test_without_the_hook_every_record_is_in_the_briefing(self):
+        text = self.render()
+        for ident in ("d1", "d2", "d3", "d4", "d5", "d6", "d7"):
+            self.assertIn(ident, text)
+        self.assertNotIn("shown when you read", text)
+
+    def test_under_the_hook_deliverable_records_become_a_count(self):
+        line = (
+            "# shown when you read a governed file: src/ 2, README.md 1; "
+            "list one with docket list --where scope:PATH"
+        )
+        text = self.render(read_time_root=self.root)
+        self.assertIn(line, text)
+        body = text.split(line, 1)[1]
+        for ident in ("d1", "d5", "d6"):
+            self.assertIsNone(re.search(rf"\b{ident}\b", body), ident)
+        for ident in ("d2", "d3", "d4", "d7"):
+            self.assertRegex(body, rf"\b{ident}\b")
+
+    def test_a_moved_record_still_renders_in_full_as_a_task_match(self):
+        text = self.render(read_time_root=self.root, files=("src/a.py",))
+        self.assertIn("### d1 | decision", text)
+
+    def test_the_no_match_footer_names_the_read_time_records(self):
+        text = self.render(read_time_root=self.root, query="zzzz-no-match")
+        self.assertIn("every current record not shown at read time", text)
+
+    def test_trial_lengths_still_match_under_the_hook(self):
+        import docket.context as context
+
+        context._VERIFY_TRIAL = True
+        try:
+            for budget in (900, 2500, None):
+                build_context(self.records, ledger="repo", max_chars=budget, read_time_root=self.root)
+        finally:
+            context._VERIFY_TRIAL = False
+
+
 if __name__ == "__main__":
     unittest.main()

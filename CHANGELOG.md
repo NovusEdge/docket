@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The plugin's read hook names the records governing a file when the agent reads it, not only when it edits it, with each decision's choice. Each record is shown once per session and once per subagent, five at a time, and compaction resets the set.
+- Under the plugin's SessionStart hook, the briefing replaces the index lines of records the read hook delivers with one count line by directory. Other harnesses, Codex included, keep the full index.
 - Recording refuses a decision without `--cost` and a claim or decision without `--scope`. `--cost none` and `--scope .` state that nothing breaks on reversal or that the record governs the whole repository, and store empty values. Claim and decision text needs at least four words. `docket construct accept`, `migrate` and `rebase` are unaffected.
 - `docket correct --cost none` and `--scope .` clear the field instead of storing the literal.
 - `--scope a,b` and comma-joined scopes already in a ledger read as separate entries.

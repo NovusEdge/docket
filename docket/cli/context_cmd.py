@@ -282,6 +282,7 @@ def _run_context(args: argparse.Namespace, read_time: bool) -> int:
             latest_id=raw[-1]["id"] if raw else "",
             command=str(ROOT / "bin" / "docket"),
             explain=args.explain,
+            read_time_root=env.project_root() if read_time else None,
         )
     except SchemaTooOld as exc:
         return _print_context(migrate_instruction(exc), args, line)

@@ -130,7 +130,7 @@ Work the briefing in this order:
 
 1. Read the session briefing.
 2. Identify the files the task will affect.
-3. Re-run `docket context --file PATH` for them; the tree reports what already changed, and a task often touches files no diff mentions yet.
+3. Open the files the task touches; the read hook names the records that govern each one. For a file you will not open, run `docket context --file PATH`.
 4. Run `docket show ID` for any index line the work depends on.
 5. Record claims, decisions, and questions as the work produces them.
 

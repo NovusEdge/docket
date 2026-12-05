@@ -43,6 +43,7 @@ class Admission:
         blocking_cache: dict[str, list[list[str]]],
         verify: bool = False,
         owed_count: int = 0,
+        read_time: bool = False,
     ) -> None:
         self.by_id = by_id
         self.current_ids = current_ids
@@ -59,6 +60,7 @@ class Admission:
         self.no_match = no_match
         self.blocking_cache = blocking_cache
         self.verify = verify
+        self.read_time = read_time
 
         self.detail_min = cfg["index"]["detail_min"]
         self.detail_max = cfg["index"]["detail_max"]
@@ -112,6 +114,7 @@ class Admission:
             retired_count=self.retired_count,
             owed_count=self.owed_count,
             no_match=self.no_match,
+            read_time=self.read_time,
         )
 
     def blocking_ids(self, ident):

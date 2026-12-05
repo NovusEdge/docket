@@ -16,9 +16,10 @@ from __future__ import annotations
 import heapq
 from collections import Counter
 from collections.abc import Iterable, Mapping
+from pathlib import Path
 from typing import Any
 
-from docket import support
+from docket import hook_state, support
 from docket.config import DEFAULTS as _SETTINGS_DEFAULTS
 from docket.context_budget import Admission
 from docket.context_degrade import degrade
@@ -27,12 +28,13 @@ from docket.context_model import (
     _clip_metadata,
     _id,
     _is_retired,
+    _list,
     _revision,
     _text,
     positions,
     scope_strength,
 )
-from docket.context_render import _header
+from docket.context_render import _header, _read_time_line
 from docket.context_select import _blocking_paths, _relation_ids, rank_records
 
 # The admission gate computes the length it once measured by rendering. Tests
@@ -86,6 +88,7 @@ def build_context(
     latest_id: str = "",
     command: str = "",
     explain: bool = False,
+    read_time_root: Path | None = None,
 ) -> str:
     """Render whole records under tiered budget rules.
 
@@ -115,6 +118,21 @@ def build_context(
     by_id = {_id(item): item for item in history}
     current = [item for item in history if not _is_retired(item)]
     task_mode = not all_records and bool(query.strip() or file_list)
+    # Under the SessionStart hook the read hook delivers these when the agent
+    # opens a file they govern, so their index lines would repeat it. Every
+    # other caller has no read hook and keeps them.
+    moved = (
+        [
+            item
+            for item in current
+            if _list(item.get("scope"))
+            and all(hook_state.deliverable(s, read_time_root) for s in _list(item.get("scope")))
+        ]
+        if read_time_root is not None
+        else []
+    )
+    moved_ids = {_id(item) for item in moved}
+    read_time_line = _read_time_line(moved) if moved else ""
 
     at = positions(history)
     rank_of = at
@@ -137,7 +155,8 @@ def build_context(
     matched = [
         ((-scores[_id(item)], -at[_id(item)]), item)
         for item in current
-        if not task_mode or _id(item) in task_matched
+        if (not task_mode or _id(item) in task_matched)
+        and (_id(item) not in moved_ids or _id(item) in task_matched)
     ]
     roots = [item for _, item in sorted(matched, key=lambda pair: pair[0])]
     matched_ids = {_id(item) for item in roots}
@@ -180,15 +199,19 @@ def build_context(
                 settings_id,
                 command,
                 explain,
+                read_time_line,
             )
         )
         + "\n\n"
     )
-    short = f"# docket: {_clip_metadata(ledger or 'ledger', 60)} | revision: {revision}\n\n"
+    short = f"# docket: {_clip_metadata(ledger or 'ledger', 60)} | revision: {revision}\n" + (
+        f"{read_time_line}\n" if read_time_line else ""
+    ) + "\n"
     # Score order, so the tail trim below drops the least relevant records.
     current_ids = sorted(
         (_id(item) for item in current), key=lambda ident: (-scores.get(ident, 0), -at[ident])
     )
+    current_ids = [ident for ident in current_ids if ident not in moved_ids]
     # Fixed for the whole build, so the budget trial that renders a record many
     # times pays for its blocking paths once.
     blocking_cache: dict[str, list[list[str]]] = {}
@@ -209,6 +232,7 @@ def build_context(
         blocking_cache=blocking_cache,
         verify=_VERIFY_TRIAL,
         owed_count=sum(support.surfaced(item, "flagged") for item in history),
+        read_time=read_time_root is not None,
     )
     budget.shrink_prefix(feature_prefix + short)
 
