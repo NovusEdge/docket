@@ -1,7 +1,8 @@
-import { Background, BackgroundVariant, ReactFlow, useReactFlow, useStore, type FitViewOptions, type Node, type NodeProps } from '@xyflow/react'
+import { Background, BackgroundVariant, Panel, ReactFlow, useReactFlow, useStore, type FitViewOptions, type Node, type NodeProps } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import type { ExportFn } from '@/App'
+import { Button } from '@/components/ui/button'
 import type { DocketRecord, LedgerIndex } from '@/lib/model'
 import type { ThemeChoice } from '@/lib/theme'
 import { exportGraph } from './export'
@@ -26,7 +27,8 @@ const RELATION = { supp: 'supports', dep: 'is required by', sup: 'is replaced by
 
 // The drawer overlays the canvas, so fitting reserves its width on the right and the toolbar's height on top.
 export const fitOptions = (drawerOpen: boolean): FitViewOptions => ({
-  padding: { top: '84px', bottom: '40px', left: '40px', right: drawerOpen ? '440px' : '40px' },
+  // The bottom leaves room for the unlinked-records chip.
+  padding: { top: '84px', bottom: '72px', left: '40px', right: drawerOpen ? '440px' : '40px' },
   maxZoom: 1,
   duration: 250,
 })
@@ -44,9 +46,10 @@ export interface GraphCanvasProps {
   colorMode: ThemeChoice
   exportRef: RefObject<ExportFn | null>
   onSelect(id: string): void
+  onShowUnlinked(): void
 }
 
-export function GraphCanvas({ ix, rows, root, hops, layout, route, fresh, drawerOpen, colorMode, exportRef, onSelect }: GraphCanvasProps) {
+export function GraphCanvas({ ix, rows, root, hops, layout, route, fresh, drawerOpen, colorMode, exportRef, onSelect, onShowUnlinked }: GraphCanvasProps) {
   const flow = useReactFlow()
   const box = useRef<HTMLDivElement>(null)
   const [exporting, setExporting] = useState(false)
@@ -147,6 +150,13 @@ export function GraphCanvas({ ix, rows, root, hops, layout, route, fresh, drawer
           >
             <Background variant={BackgroundVariant.Dots} gap={22} size={1.2} color="var(--rule)" />
             <ZoomVar target={box} />
+            {!!computed.unlinked && (
+              <Panel position="bottom-center">
+                <Button variant="outline" size="sm" className="bg-paper font-normal text-ink-2" onClick={onShowUnlinked}>
+                  {computed.unlinked} {computed.unlinked === 1 ? 'record has' : 'records have'} no links · list in Timeline
+                </Button>
+              </Panel>
+            )}
           </ReactFlow>
         </div>
       </FullDetail>

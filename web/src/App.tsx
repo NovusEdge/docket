@@ -176,6 +176,7 @@ export default function App() {
                 <GraphCanvas
                   ix={ix} rows={rows} root={root} hops={state.hops} layout={state.layout} route={state.links} fresh={fresh}
                   drawerOpen={drawerOpen && !!drawerId} colorMode={theme} exportRef={exportRef} onSelect={select}
+                  onShowUnlinked={() => patch({ view: 'timeline', selected: null })}
                 />
               ) : empty(rows.length ? NO_LINKS : emptyList)
             )

@@ -21,6 +21,8 @@ export interface Hood {
   dist: Map<string, number>
   /** Whole ledger only: one hood per connected cluster, the root's first. */
   parts?: Hood[]
+  /** Whole ledger only: visible records with no visible link, left out of the drawing. */
+  unlinked?: number
 }
 
 export interface Laid { centers: Map<string, Pt>; rings: number[] }
@@ -46,20 +48,26 @@ export function neighbourhood(ix: LedgerIndex, root: string, hops: number, visib
 }
 
 /**
- * Every visible record: the root's cluster, then one cluster per record not yet drawn, taken in the
- * order of `ids` (newest first), so each cluster is rooted at its newest record.
+ * Every visible linked record: the root's cluster, then one cluster per record not yet drawn, taken
+ * in the order of `ids` (newest first), so each cluster is rooted at its newest record. Records with
+ * no link are only counted: drawn, half the ledger was a grid of lone cards that buried the clusters.
  */
 export function wholeLedger(ix: LedgerIndex, root: string, ids: string[], visible: (id: string) => boolean): Hood {
   const parts = [neighbourhood(ix, root, HOPS_ALL, visible)]
   const drawn = new Set(parts[0].ids)
+  let unlinked = 0
   for (const id of ids) {
     if (drawn.has(id) || !visible(id)) continue
     const part = neighbourhood(ix, id, HOPS_ALL, visible)
+    if (part.ids.length === 1) {
+      unlinked++
+      continue
+    }
     part.ids.forEach(x => drawn.add(x))
     parts.push(part)
   }
   return {
-    root, hops: HOPS_LEDGER, parts,
+    root, hops: HOPS_LEDGER, parts, unlinked,
     ids: parts.flatMap(p => p.ids),
     links: parts.flatMap(p => p.links),
     dist: new Map(parts.flatMap(p => [...p.dist])),

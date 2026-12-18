@@ -162,15 +162,25 @@ describe('all and ledger', () => {
     expect(new Set(neighbourhood(two(), 'c3', HOPS_ALL, all).ids)).toEqual(new Set(['c3', 'c1', 'd1', 'c2', 'q1', 'd2', 'd3']))
   })
 
-  test('the ledger draws every visible record, the root cluster first', () => {
+  test('the ledger draws every linked record, the root cluster first, and counts the unlinked', () => {
     const h = wholeLedger(two(), 'd1', newestFirst, all)
     expect(h.ids[0]).toBe('d1')
-    expect(new Set(h.ids)).toEqual(new Set(newestFirst))
-    expect(h.parts!.map(p => p.root)).toEqual(['d1', 'd5', 'c9'])
+    expect(new Set(h.ids)).toEqual(new Set(newestFirst.filter(id => id !== 'c9')))
+    expect(h.parts!.map(p => p.root)).toEqual(['d1', 'd5'])
+    expect(h.unlinked).toBe(1)
+  })
+
+  test('an unlinked root is still drawn', () => {
+    const h = wholeLedger(two(), 'c9', newestFirst, all)
+    expect(h.ids[0]).toBe('c9')
+    expect(h.unlinked).toBe(0)
   })
 
   test('the ledger leaves out what the filters hide', () => {
-    expect(wholeLedger(two(), 'd1', newestFirst, id => id !== 'c9').ids).not.toContain('c9')
+    const h = wholeLedger(two(), 'd1', newestFirst, id => id !== 'd5')
+    expect(h.ids).not.toContain('d5')
+    // c5 lost its only link to the filter, so it counts as unlinked.
+    expect(h.unlinked).toBe(2)
   })
 
   test('the root cluster keeps the origin and the other clusters sit below it without overlap', () => {
@@ -178,10 +188,10 @@ describe('all and ledger', () => {
       const h = wholeLedger(two(), 'd1', newestFirst, all)
       const laid = placeCards(h, layout)
       expect(laid.centers.get('d1')).toEqual({ x: 0, y: 0 })
-      expect(laid.centers.size).toBe(newestFirst.length)
+      expect(laid.centers.size).toBe(h.ids.length)
       expect(overlaps(laid)).toBe(0)
       const lowest = Math.max(...h.parts![0].ids.map(id => laid.centers.get(id)!.y))
-      for (const id of ['d5', 'c5', 'c9']) expect(laid.centers.get(id)!.y).toBeGreaterThan(lowest)
+      for (const id of ['d5', 'c5']) expect(laid.centers.get(id)!.y).toBeGreaterThan(lowest)
       // Only the root cluster's rings are drawn.
       expect(laid.rings).toEqual(placeCards(h.parts![0], layout).rings)
     }
