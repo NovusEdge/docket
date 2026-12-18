@@ -1186,6 +1186,19 @@ class ReopenNoteTests(unittest.TestCase):
         self.assertIn("q1 is open again", result.stderr)
 
 
+class DerivedFieldTests(unittest.TestCase):
+    def test_fields_accepts_the_conflict_and_retirement_fields(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".git").mkdir()
+            self.assertEqual(run(root, "question", "Which store do we use?").returncode, 0)
+            result = run(
+                root, "list", "--json", "--fields", "id,conflict,in_conflict,retired_reason"
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(json.loads(result.stdout)[0]["id"], "q1")
+
+
 class UnbuiltCliTests(unittest.TestCase):
     def test_not_built_shows_in_list_show_and_where(self):
         with tempfile.TemporaryDirectory() as tmp:

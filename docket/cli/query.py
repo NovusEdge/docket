@@ -44,6 +44,9 @@ _DERIVED_FIELDS = frozenset(
     {
         "recorded_state",
         "retired_by",
+        "retired_reason",
+        "conflict",
+        "in_conflict",
         "resolved_by",
         "applicable",
         "blocked_by",
