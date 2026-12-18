@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `docket graph --web` opens on a new Graph view: a full-window canvas centred on one record that draws every record within 1 to 5 links of it, as concentric rings by hop or as an organic layout, with curved or straight links. Hovering fades everything a card or link does not touch, links to the centre record carry moving dashes, and cards glide to their new places when the centre changes. Layout runs off the main thread.
+- The web view's controls are one floating toolbar (search, view, hops, layout, links, fit, filters, details), and record details open in a drawer that overlays the page instead of narrowing it. Theme, export and copy link are commands in the search box.
+
+### Removed
+
+- The web view's Flow, Time and Organic ELK arrangements and their direction switch, lineage mode, the column of unlinked records, the graph legend and the `elkjs` dependency. Links that name a lineage open the Graph centred on that record.
+
 ## [0.33.0] - 2026-12-05
 
 ### Changed
