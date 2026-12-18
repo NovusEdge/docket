@@ -101,14 +101,18 @@ def refuse(entries: list[dict[str, Any]], line: dict[str, Any]) -> None:
 
 
 def consequences(projected: list[dict[str, Any]], target: str) -> tuple[list[str], list[str]]:
-    """Current records citing the target, and questions only it was answering."""
+    """Current records citing the target, and questions only it was answering.
+
+    Call it on a projection taken before the retire line is appended: once the
+    target is retired it no longer appears in any question's resolved_by.
+    """
     citers = [
         e["id"]
         for e in projected
         if not e.get("retired_by")
         and (target in e.get("depends_on", []) or any(target in g for g in e.get("supports", [])))
     ]
-    record = next(e for e in projected if e["id"] == target)
+    record = next((e for e in projected if e["id"] == target), {})
     questions = [
         q
         for q in record.get("answers", [])

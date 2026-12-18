@@ -11,6 +11,7 @@ def cmd_retire(args: argparse.Namespace) -> int:
         return 1
     path = env.ledger_path()
     try:
+        citers, questions = retirements.consequences(project(read(path), validated=True), args.id)
         line = append(
             path,
             retirements.make(
@@ -21,7 +22,6 @@ def cmd_retire(args: argparse.Namespace) -> int:
                 branch=env.branch(env.project_root()),
             ),
         )
-        citers, questions = retirements.consequences(project(read(path), validated=True), args.id)
     except (LedgerError, OSError) as exc:
         print(str(exc), file=sys.stderr)
         return 1

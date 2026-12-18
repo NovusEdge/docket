@@ -1029,6 +1029,25 @@ class RetireCliTests(unittest.TestCase):
             self.assertEqual(missing.returncode, 1)
 
 
+class RetireStrandedQuestionTests(unittest.TestCase):
+    def check(self, answerer, *answerer_args):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".git").mkdir()
+            self.assertEqual(run(root, "question", "Which store do we use?").returncode, 0)
+            made = run(root, answerer, *answerer_args, "--answers", "q1", "--scope", ".")
+            self.assertEqual(made.returncode, 0, made.stderr)
+            result = run(root, "retire", "c1" if answerer == "claim" else "d1", "--reason", "x")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("are open again: q1", result.stderr)
+
+    def test_retiring_a_claim_that_answered_a_question(self):
+        self.check("claim", "The store is Postgres", "--state", "accepted")
+
+    def test_retiring_a_decision_that_answered_a_question(self):
+        self.check("decision", "Use Postgres for storage", "--choice", "Postgres", "--cost", "none")
+
+
 class UnbuiltCliTests(unittest.TestCase):
     def test_not_built_shows_in_list_show_and_where(self):
         with tempfile.TemporaryDirectory() as tmp:
