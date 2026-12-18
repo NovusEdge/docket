@@ -1112,7 +1112,9 @@ class OweReviewNoteTests(unittest.TestCase):
         self.decision("Use Postgres for storage", "--answers", "q1")
         self.decision("Use SQLite for storage", "--answers", "q1")
         self.decision("Use MySQL for storage", "--answers", "q1", "--supports", "d2")
-        self.make("claim", "SQLite is an embedded database.", "--state", "accepted", "--supports", "d2")
+        self.make(
+            "claim", "SQLite is an embedded database.", "--state", "accepted", "--supports", "d2"
+        )
         result = run(self.root, "resolve", "q1", "--keep", "d1")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("records citing d2 now owe review: c1", result.stderr)
