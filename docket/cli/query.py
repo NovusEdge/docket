@@ -221,6 +221,8 @@ def cmd_show(args: argparse.Namespace) -> int:
         field("Answers", ", ".join(cite(i) for i in e["answers"]))
     if e.get("resolved_by"):
         field("Resolved by", ", ".join(cite(i) for i in e["resolved_by"]))
+    if e.get("conflict"):
+        field("Conflict", ", ".join(cite(i) for i in e["conflict"]))
     if e.get("decided_by"):
         field("Decided by", e["decided_by"])
     if e.get("cost_if_wrong"):

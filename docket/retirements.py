@@ -152,7 +152,10 @@ def expand(entries: list[dict[str, Any]], marker: dict[str, Any]) -> list[dict[s
     if kept not in conflict or by_id[kept].get("retired_by"):
         hint = ""
         if all(by_id[ident].get("retired_by") for ident in conflict):
-            hint = f"; supersede one of {', '.join(conflict)} to revive it, then resolve again"
+            hint = (
+                f"; supersede one of {', '.join(conflict)} to revive it,"
+                f" and {question} reads resolved once one answer is current"
+            )
         raise _error("resolve", f"{kept} does not answer {question}{hint}")
     provenance = {k: marker[k] for k in ("author", "session", "branch")}
     losers = [ident for ident in conflict if ident != kept]

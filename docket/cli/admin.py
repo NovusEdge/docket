@@ -288,7 +288,7 @@ def cmd_check(args: argparse.Namespace) -> int:
         for item in project(checked_lines, validated=True):
             if item.get("conflict"):
                 ids = item["conflict"]
-                print(f"warning: {item['id']} has {len(ids)} current answers: {', '.join(ids)}")
+                print(f"warning: {item['id']} has conflicting answers: {', '.join(ids)}")
     else:
         print(f"docket: {path} has {len(faults)} fault{'s' if len(faults) != 1 else ''}")
         for fault in faults:

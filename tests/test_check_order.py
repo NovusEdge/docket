@@ -72,7 +72,25 @@ class CheckOrderTests(unittest.TestCase):
             ]
         )
         self.assertEqual(result.returncode, 0, result.stdout)
-        self.assertIn("warning: q1 has 2 current answers: d1, d2", result.stdout)
+        self.assertIn("warning: q1 has conflicting answers: d1, d2", result.stdout)
+
+    def test_a_diverged_conflict_does_not_call_retired_answers_current(self):
+        first = retirements.make("d2", "x", question="q1", kept="d1", author="t")
+        first["id"] = "d2.x1"
+        second = retirements.make("d1", "x", question="q1", kept="d2", author="t")
+        second["id"] = "d1.x1"
+        result = check(
+            [
+                record("question", "q1"),
+                record("decision", "d1", answers=["q1"]),
+                record("decision", "d2", answers=["q1"]),
+                first,
+                second,
+            ]
+        )
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("warning: q1 has conflicting answers: d1, d2", result.stdout)
+        self.assertNotIn("current answers", result.stdout)
 
 
 if __name__ == "__main__":

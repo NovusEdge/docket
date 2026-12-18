@@ -172,7 +172,9 @@ class ResolveTests(unittest.TestCase):
             retire("c1.x1", "c1"),
         ):
             ledger.append(self.path, line)
-        with self.assertRaisesRegex(ledger.LedgerError, "supersede one of d1, d2"):
+        with self.assertRaisesRegex(
+            ledger.LedgerError, "supersede one of d1, d2 to revive it, and q1 reads resolved"
+        ):
             self.resolve("d1")
 
 

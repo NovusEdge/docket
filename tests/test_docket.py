@@ -1221,6 +1221,37 @@ class ReopenNoteTests(unittest.TestCase):
         self.assertIn("q1 is open again", result.stderr)
 
 
+class DivergedConflictShowTests(unittest.TestCase):
+    def test_show_names_the_answers_when_both_are_retired(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".git").mkdir()
+            path = root / ".docket" / "ledger.jsonl"
+            path.parent.mkdir()
+            records = [
+                make_record("question", "Which store do we use?", author="test", record_id="q1"),
+                *(
+                    make_record(
+                        "decision",
+                        f"Use store {n} for storage",
+                        choice=f"store {n}",
+                        author="test",
+                        record_id=f"d{n}",
+                        answers=["q1"],
+                    )
+                    for n in (1, 2)
+                ),
+            ]
+            for target, kept in (("d2", "d1"), ("d1", "d2")):
+                line = retirements.make(target, "x", question="q1", kept=kept, author="test")
+                line["id"] = f"{target}.x1"
+                records.append(line)
+            path.write_text("".join(json.dumps(item) + "\n" for item in records))
+            out = run(root, "show", "q1").stdout
+            self.assertIn("Conflict: d1 (Use store 1", out)
+            self.assertIn("d2 (Use store 2", out)
+
+
 class DerivedFieldTests(unittest.TestCase):
     def test_fields_accepts_the_conflict_and_retirement_fields(self):
         with tempfile.TemporaryDirectory() as tmp:
