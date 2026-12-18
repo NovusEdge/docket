@@ -87,7 +87,10 @@ class DriverTests(unittest.TestCase):
         line["id"] = "c2.x1"
         write(self.base, shared)
         write(self.ours, shared + [line])
-        write(self.theirs, shared + [claim("c3", "Three", supersedes=["c2"], supersede_reason="restate")])
+        write(
+            self.theirs,
+            shared + [claim("c3", "Three", supersedes=["c2"], supersede_reason="restate")],
+        )
         self.assertEqual(merge_driver.run(self.base, self.ours, self.theirs), 0)
         merged = {e["id"]: e for e in ledger.project(read(self.ours))}
         self.assertEqual(merged["c2"]["retired_by"], "c3")

@@ -300,8 +300,11 @@ def renumber_per_kind(
         needed = _cited(record)
         suffix: tuple[str, str, int] | None = None
         if kind in (corrections.KIND, reviews.KIND, retirements.KIND):
-            module = {corrections.KIND: corrections, reviews.KIND: reviews,
-                      retirements.KIND: retirements}[kind]
+            module = {
+                corrections.KIND: corrections,
+                reviews.KIND: reviews,
+                retirements.KIND: retirements,
+            }[kind]
             target, number = module.parts_of(old)
             mark = {corrections.KIND: "", reviews.KIND: "r", retirements.KIND: "x"}[kind]
             suffix = (target, mark, number)

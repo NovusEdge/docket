@@ -143,7 +143,15 @@ class Prefix:
     that validates in order updates one of these instead.
     """
 
-    __slots__ = ("by_id", "max_number", "retired", "corrections", "reviews", "retirements", "retire_counts")
+    __slots__ = (
+        "by_id",
+        "max_number",
+        "retired",
+        "corrections",
+        "reviews",
+        "retirements",
+        "retire_counts",
+    )
 
     def __init__(self, entries: list[dict[str, Any]]) -> None:
         self.by_id: dict[str, dict[str, Any]] = {}

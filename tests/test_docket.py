@@ -16,9 +16,12 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from docket import ROOT, ledger  # noqa: E402
+from docket import (  # noqa: E402
+    ROOT,
+    ledger,
+    retirements,  # noqa: E402
+)
 from docket import env as docket_env  # noqa: E402
-from docket import retirements  # noqa: E402
 from docket.cli import autoscope as cli_autoscope  # noqa: E402
 from docket.cli import context_cmd as cli_context_cmd  # noqa: E402
 from docket.cli import graph as cli_graph  # noqa: E402
@@ -990,8 +993,12 @@ class RetireLineReaderTests(unittest.TestCase):
         line = retirements.make("c1", "Redundant with the code.", author="test")
         line["id"] = "c1.x1"
         records = [
-            make_record("claim", "Writes are durable.", state="accepted", author="test", record_id="c1"),
-            make_record("claim", "Reads are fast.", state="accepted", author="test", record_id="c2"),
+            make_record(
+                "claim", "Writes are durable.", state="accepted", author="test", record_id="c1"
+            ),
+            make_record(
+                "claim", "Reads are fast.", state="accepted", author="test", record_id="c2"
+            ),
             line,
         ]
         path.write_text("".join(json.dumps(item) + "\n" for item in records))
@@ -1018,8 +1025,12 @@ class RetireCliTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / ".git").mkdir()
-            self.assertEqual(run(root, "claim", "Writes are always durable.", "--scope", ".").returncode, 0)
-            second = run(root, "claim", "Reads are always fast.", "--supports", "c1", "--scope", ".")
+            self.assertEqual(
+                run(root, "claim", "Writes are always durable.", "--scope", ".").returncode, 0
+            )
+            second = run(
+                root, "claim", "Reads are always fast.", "--supports", "c1", "--scope", "."
+            )
             self.assertEqual(second.returncode, 0, second.stderr)
             result = run(root, "retire", "c1", "--reason", "In the code.")
             self.assertEqual(result.returncode, 0, result.stderr)
@@ -1036,11 +1047,34 @@ class ResolveCliTests(unittest.TestCase):
             (root / ".git").mkdir()
             self.assertEqual(run(root, "question", "Which store do we use?").returncode, 0)
             for text in ("Use Postgres for storage", "Use SQLite for storage"):
-                made = run(root, "decision", text, "--choice", text.split()[1], "--cost", "none",
-                           "--answers", "q1", "--scope", ".")
+                made = run(
+                    root,
+                    "decision",
+                    text,
+                    "--choice",
+                    text.split()[1],
+                    "--cost",
+                    "none",
+                    "--answers",
+                    "q1",
+                    "--scope",
+                    ".",
+                )
                 self.assertEqual(made.returncode, 0, made.stderr)
-            self.assertEqual(run(root, "claim", "Postgres is installed on every host.", "--state", "accepted",
-                                 "--supports", "d2", "--scope", ".").returncode, 0)
+            self.assertEqual(
+                run(
+                    root,
+                    "claim",
+                    "Postgres is installed on every host.",
+                    "--state",
+                    "accepted",
+                    "--supports",
+                    "d2",
+                    "--scope",
+                    ".",
+                ).returncode,
+                0,
+            )
             result = run(root, "resolve", "q1", "--keep", "d1")
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(result.stdout.strip(), "d2.x1  retires d2")
@@ -1075,8 +1109,16 @@ class UnbuiltCliTests(unittest.TestCase):
             root = Path(tmp)
             (root / ".git").mkdir()
             result = run(
-                root, "decision", "Docket subsumes dominated sets.", "--choice", "x",
-                "--not-built", "--scope", ".", "--cost", "none",
+                root,
+                "decision",
+                "Docket subsumes dominated sets.",
+                "--choice",
+                "x",
+                "--not-built",
+                "--scope",
+                ".",
+                "--cost",
+                "none",
             )
             self.assertEqual(result.returncode, 0, result.stderr)
             result = run(root, "list", "--where", "is:unbuilt", "--plain")
@@ -1085,12 +1127,25 @@ class UnbuiltCliTests(unittest.TestCase):
             self.assertIn("adopted, not built", run(root, "show", "d1").stdout)
             self.assertIn("not built", run(root, "context").stdout)
             successor = run(
-                root, "decision", "Docket subsumes sets eagerly.", "--choice", "y", "--supersedes", "d1",
-                "--supersede-reason", "restate", "--scope", ".", "--cost", "none",
+                root,
+                "decision",
+                "Docket subsumes sets eagerly.",
+                "--choice",
+                "y",
+                "--supersedes",
+                "d1",
+                "--supersede-reason",
+                "restate",
+                "--scope",
+                ".",
+                "--cost",
+                "none",
             )
             self.assertEqual(successor.returncode, 1)
             self.assertIn("--built or --not-built", successor.stderr)
-            self.assertEqual(run(root, "list", "--where", "is:unbuilt", "--plain").stdout.count("d1"), 1)
+            self.assertEqual(
+                run(root, "list", "--where", "is:unbuilt", "--plain").stdout.count("d1"), 1
+            )
 
 
 class WhereCliTests(unittest.TestCase):
@@ -1285,10 +1340,27 @@ class BatchEventLineTests(unittest.TestCase):
         (self.root / ".docket").mkdir()
         (self.root / ".docket" / "ledger.jsonl").touch()
         self.assertEqual(
-            run(self.root, "claim", "Writes are always durable.", "--state", "accepted", "--scope", ".").returncode, 0
+            run(
+                self.root,
+                "claim",
+                "Writes are always durable.",
+                "--state",
+                "accepted",
+                "--scope",
+                ".",
+            ).returncode,
+            0,
         )
         made = run(
-            self.root, "claim", "Reads are always fast.", "--state", "accepted", "--supports", "c1", "--scope", "."
+            self.root,
+            "claim",
+            "Reads are always fast.",
+            "--state",
+            "accepted",
+            "--supports",
+            "c1",
+            "--scope",
+            ".",
         )
         self.assertEqual(made.returncode, 0, made.stderr)
         self.ledger = self.root / ".docket" / "ledger.jsonl"
@@ -1311,10 +1383,22 @@ class BatchEventLineTests(unittest.TestCase):
 
     def test_a_batch_mixes_records_and_event_lines(self):
         code, out, err = self.record_batch(
-            {"kind": "claim", "text": "Docket reads are fast.", "state": "accepted",
-             "supersedes": ["c1"], "supersede_reason": "restate", "scope": ["."], "cost_if_wrong": "none"},
+            {
+                "kind": "claim",
+                "text": "Docket reads are fast.",
+                "state": "accepted",
+                "supersedes": ["c1"],
+                "supersede_reason": "restate",
+                "scope": ["."],
+                "cost_if_wrong": "none",
+            },
             {"kind": "retirement", "retires": "c2", "reason": "Redundant with @1."},
-            {"kind": "correction", "corrects": "@1", "fields": {"rationale": "Measured."}, "reason": "Add why."},
+            {
+                "kind": "correction",
+                "corrects": "@1",
+                "fields": {"rationale": "Measured."},
+                "reason": "Add why.",
+            },
         )
         self.assertEqual(code, 0, err)
         self.assertIn("c2.x1  retires c2", out)
@@ -1338,7 +1422,12 @@ class BatchEventLineTests(unittest.TestCase):
     def test_a_failing_event_line_writes_nothing(self):
         before = self.ledger.read_text()
         code, _, err = self.record_batch(
-            {"kind": "claim", "text": "Docket reads are fast.", "scope": ["."], "cost_if_wrong": "none"},
+            {
+                "kind": "claim",
+                "text": "Docket reads are fast.",
+                "scope": ["."],
+                "cost_if_wrong": "none",
+            },
             {"kind": "review", "reviews": "c2", "note": "Nothing is owed yet."},
         )
         self.assertEqual(code, 1)
@@ -1365,7 +1454,12 @@ class BatchEventLineTests(unittest.TestCase):
 
     def test_a_correction_goes_through_the_headline_rule(self):
         code, _, err = self.record_batch(
-            {"kind": "correction", "corrects": "c1", "fields": {"text": "Too short."}, "reason": "x"}
+            {
+                "kind": "correction",
+                "corrects": "c1",
+                "fields": {"text": "Too short."},
+                "reason": "x",
+            }
         )
         self.assertEqual(code, 1)
         self.assertIn("line 1", err)
@@ -1387,8 +1481,14 @@ class BatchEventLineTests(unittest.TestCase):
 
     def test_a_non_boolean_built_is_refused(self):
         code, _, err = self.record_batch(
-            {"kind": "decision", "text": "Docket subsumes dominated sets.", "choice": "x",
-             "built": "no", "scope": ["."], "cost_if_wrong": "none"}
+            {
+                "kind": "decision",
+                "text": "Docket subsumes dominated sets.",
+                "choice": "x",
+                "built": "no",
+                "scope": ["."],
+                "cost_if_wrong": "none",
+            }
         )
         self.assertEqual(code, 1)
         self.assertIn("line 1: built must be true or false", err)

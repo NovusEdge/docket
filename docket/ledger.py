@@ -871,13 +871,15 @@ def _validated_batch_line(
     else:
         if not candidate.get("id"):
             # Superseding a line-retired record stays allowed: it is the undo path.
-            line_retired = {
-                e["retires"] for e in entries if e.get("kind") == retirements.KIND
-            } - {t for e in entries for t in e.get("supersedes", [])}
+            line_retired = {e["retires"] for e in entries if e.get("kind") == retirements.KIND} - {
+                t for e in entries for t in e.get("supersedes", [])
+            }
             cited = {r for g in candidate.get("supports", []) for r in g}
             cited |= set(candidate.get("depends_on", [])) | set(candidate.get("answers", []))
             if retired_refs := sorted(cited & line_retired):
-                raise _error("record", f"{retired_refs[0]} is retired; cite its successor or nothing")
+                raise _error(
+                    "record", f"{retired_refs[0]} is retired; cite its successor or nothing"
+                )
             if candidate.get("kind") == "decision" and not stated:
                 superseded = [e for e in entries if e.get("id") in candidate["supersedes"]]
                 if any(is_unbuilt(e) for e in superseded):
@@ -920,7 +922,9 @@ def append_many(
             except LedgerError as exc:
                 if len(records) == 1:
                     raise
-                raise LedgerError(f"docket: line {number}: {str(exc).removeprefix('docket: ')}") from exc
+                raise LedgerError(
+                    f"docket: line {number}: {str(exc).removeprefix('docket: ')}"
+                ) from exc
             entries.append(candidate)
             written.append(candidate)
         if dry_run:

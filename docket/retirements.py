@@ -18,8 +18,19 @@ from docket.ledger_core import error as _error
 
 KIND = RETIREMENT_KIND
 LINE_FIELDS = frozenset(
-    {"schema", "kind", "id", "retires", "reason", "question", "kept",
-     "ts", "author", "session", "branch"}
+    {
+        "schema",
+        "kind",
+        "id",
+        "retires",
+        "reason",
+        "question",
+        "kept",
+        "ts",
+        "author",
+        "session",
+        "branch",
+    }
 )
 
 
@@ -68,7 +79,9 @@ def validate(record: dict[str, Any], prefix: Prefix | None) -> dict[str, Any]:
     return copy.deepcopy(record)
 
 
-def effective(lines: list[dict[str, Any]], superseded: Mapping[str, str]) -> dict[str, dict[str, Any]]:
+def effective(
+    lines: list[dict[str, Any]], superseded: Mapping[str, str]
+) -> dict[str, dict[str, Any]]:
     """Each target's first retire line, unless supersession already retired it."""
     result: dict[str, dict[str, Any]] = {}
     for line in lines:
@@ -97,7 +110,9 @@ def refuse(entries: list[dict[str, Any]], line: dict[str, Any]) -> None:
     if target.get("retired_reason"):
         raise _error(line["id"], f"{line['retires']} is already retired by {target['retired_by']}")
     if target.get("retired_by"):
-        raise _error(line["id"], f"{line['retires']} is already superseded by {target['retired_by']}")
+        raise _error(
+            line["id"], f"{line['retires']} is already superseded by {target['retired_by']}"
+        )
 
 
 def resolution_lines(
@@ -112,8 +127,13 @@ def resolution_lines(
     if losers is None:
         return [{**make("", "", question=question, kept=kept, **provenance), "expand": True}]
     return [
-        make(loser, f"conflict on {question} resolved for {kept}", question=question, kept=kept,
-             **provenance)
+        make(
+            loser,
+            f"conflict on {question} resolved for {kept}",
+            question=question,
+            kept=kept,
+            **provenance,
+        )
         for loser in losers
     ]
 

@@ -268,7 +268,9 @@ class ErrorTests(unittest.TestCase):
 
     def test_an_unknown_is_value(self):
         self.assertRefused(
-            "is:open", "is:open", "blocked, conflicted, corrected, flagged, pinned, retired, unbuilt, unsupported"
+            "is:open",
+            "is:open",
+            "blocked, conflicted, corrected, flagged, pinned, retired, unbuilt, unsupported",
         )
 
     def test_a_malformed_date(self):

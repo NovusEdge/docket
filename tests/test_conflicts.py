@@ -12,7 +12,9 @@ from docket import retirements
 # cannot import one test module from another.
 def claim(ident, **kwargs):
     kwargs.setdefault("state", "accepted")
-    return ledger.make_record("claim", f"Claim {ident} holds.", author="t", record_id=ident, **kwargs)
+    return ledger.make_record(
+        "claim", f"Claim {ident} holds.", author="t", record_id=ident, **kwargs
+    )
 
 
 def retire(ident, target, reason="Redundant with the code.", **extra):
@@ -27,8 +29,12 @@ def question(ident="q1"):
 
 def decision(ident, **kwargs):
     return ledger.make_record(
-        "decision", f"Decision {ident} bounds labels.", choice=f"Choice {ident}.", author="t",
-        record_id=ident, **kwargs,
+        "decision",
+        f"Decision {ident} bounds labels.",
+        choice=f"Choice {ident}.",
+        author="t",
+        record_id=ident,
+        **kwargs,
     )
 
 
@@ -37,14 +43,18 @@ class ConflictTests(unittest.TestCase):
         return {e["id"]: e for e in ledger.project(list(lines))}
 
     def test_two_current_answers_conflict(self):
-        out = self.project(question(), decision("d1", answers=["q1"]), decision("d2", answers=["q1"]))
+        out = self.project(
+            question(), decision("d1", answers=["q1"]), decision("d2", answers=["q1"])
+        )
         self.assertEqual(out["q1"]["state"], "conflicted")
         self.assertEqual(out["q1"]["conflict"], ["d1", "d2"])
         self.assertEqual(out["d1"]["in_conflict"], ["q1"])
 
     def test_a_conflict_is_not_a_review_flag(self):
         c = claim("c9", supports=[["d1"]])
-        out = self.project(question(), decision("d1", answers=["q1"]), decision("d2", answers=["q1"]), c)
+        out = self.project(
+            question(), decision("d1", answers=["q1"]), decision("d2", answers=["q1"]), c
+        )
         self.assertEqual(out["d1"]["support"], "clean")
         self.assertEqual(out["c9"]["support"], "clean")
         self.assertEqual(out["d1"]["review_owed"], [])
@@ -70,15 +80,23 @@ class ConflictTests(unittest.TestCase):
         out = self.project(question(), *answers, retire("q1.x1", "q1"))
         self.assertNotEqual(out["q1"]["state"], "conflicted")
         out = self.project(
-            question(), *answers,
-            ledger.make_record("question", "How are labels bounded now?", author="t",
-                               record_id="q2", supersedes=["q1"]),
+            question(),
+            *answers,
+            ledger.make_record(
+                "question",
+                "How are labels bounded now?",
+                author="t",
+                record_id="q2",
+                supersedes=["q1"],
+            ),
         )
         self.assertNotEqual(out["q1"]["state"], "conflicted")
 
     def test_diverging_resolutions_read_conflicted(self):
         out = self.project(
-            question(), decision("d1", answers=["q1"]), decision("d2", answers=["q1"]),
+            question(),
+            decision("d1", answers=["q1"]),
+            decision("d2", answers=["q1"]),
             retire("d2.x1", "d2", question="q1", kept="d1"),
             retire("d1.x1", "d1", question="q1", kept="d2"),
         )
@@ -87,7 +105,9 @@ class ConflictTests(unittest.TestCase):
 
     def test_sequential_resolves_are_not_a_divergence(self):
         out = self.project(
-            question(), decision("d1", answers=["q1"]), decision("d2", answers=["q1"]),
+            question(),
+            decision("d1", answers=["q1"]),
+            decision("d2", answers=["q1"]),
             decision("d3", answers=["q1"]),
             retire("d2.x1", "d2", question="q1", kept="d1"),
             retire("d1.x1", "d1", question="q1", kept="d3"),
@@ -97,8 +117,11 @@ class ConflictTests(unittest.TestCase):
 
     def test_a_divergence_merges_with_a_current_conflict(self):
         out = self.project(
-            question(), decision("d1", answers=["q1"]), decision("d2", answers=["q1"]),
-            decision("d3", answers=["q1"]), decision("d4", answers=["q1"]),
+            question(),
+            decision("d1", answers=["q1"]),
+            decision("d2", answers=["q1"]),
+            decision("d3", answers=["q1"]),
+            decision("d4", answers=["q1"]),
             retire("d2.x1", "d2", question="q1", kept="d1"),
             retire("d1.x1", "d1", question="q1", kept="d2"),
         )
@@ -113,8 +136,12 @@ class ResolveTests(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.path = Path(directory.name) / "ledger.jsonl"
-        for record in (question(), decision("d1", answers=["q1"]), decision("d2", answers=["q1"]),
-                       claim("c1", answers=["q1"])):
+        for record in (
+            question(),
+            decision("d1", answers=["q1"]),
+            decision("d2", answers=["q1"]),
+            claim("c1", answers=["q1"]),
+        ):
             record["id"] = ""
             ledger.append(self.path, record)
 
@@ -139,9 +166,11 @@ class ResolveTests(unittest.TestCase):
             self.resolve("d9")
 
     def test_a_retired_keeper_of_a_diverged_conflict_is_told_to_supersede(self):
-        for line in (retire("d2.x1", "d2", question="q1", kept="d1"),
-                     retire("d1.x1", "d1", question="q1", kept="d2"),
-                     retire("c1.x1", "c1")):
+        for line in (
+            retire("d2.x1", "d2", question="q1", kept="d1"),
+            retire("d1.x1", "d1", question="q1", kept="d2"),
+            retire("c1.x1", "c1"),
+        ):
             ledger.append(self.path, line)
         with self.assertRaisesRegex(ledger.LedgerError, "supersede one of d1, d2"):
             self.resolve("d1")

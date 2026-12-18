@@ -34,9 +34,10 @@ def derive(
         question, kept = line.get("question"), line.get("kept")
         if not question or line_retired.get(line["retires"]) is not line:
             continue
-        keeper = line_retired.get(kept or "")
+        keeper = line_retired.get(kept) if kept else None
         if (
-            keeper is not None
+            kept
+            and keeper is not None
             and keeper.get("question") == question
             and keeper.get("kept") == line["retires"]
         ):

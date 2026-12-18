@@ -65,7 +65,9 @@ def _fields(args: argparse.Namespace) -> dict:
         fields["decided_by"] = args.decided_by
     if args.supersede_reason is not None:
         fields["supersede_reason"] = args.supersede_reason
-    fields = corrections_fields({"c": "claim", "d": "decision", "q": "question"}[args.id[0]], fields)
+    fields = corrections_fields(
+        {"c": "claim", "d": "decision", "q": "question"}[args.id[0]], fields
+    )
     for name in args.clear:
         if name in fields:
             raise LedgerError(f"docket: --clear {name} and {CLEAR_FLAGS[name]} conflict")

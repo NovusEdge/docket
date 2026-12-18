@@ -216,7 +216,11 @@ def cmd_check(args: argparse.Namespace) -> int:
         except json.JSONDecodeError as exc:
             faults.append(f"line {number}: invalid JSON: {exc.msg}")
             continue
-        if isinstance(record, dict) and record.get("kind") in ("correction", "review", "retirement"):
+        if isinstance(record, dict) and record.get("kind") in (
+            "correction",
+            "review",
+            "retirement",
+        ):
             if record["kind"] == "review":
                 review_lines += 1
             elif record["kind"] == "retirement":

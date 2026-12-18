@@ -31,7 +31,10 @@ def cmd_resolve(args: argparse.Namespace) -> int:
         print(f"{line['id']}  retires {line['retires']}")
         citers, questions = retirements.consequences(before, line["retires"])
         if citers:
-            print(f"records citing {line['retires']} now owe review: {', '.join(citers)}", file=sys.stderr)
+            print(
+                f"records citing {line['retires']} now owe review: {', '.join(citers)}",
+                file=sys.stderr,
+            )
         if questions:
             print(
                 f"questions {line['retires']} alone answered are open again: {', '.join(questions)}",
@@ -43,5 +46,7 @@ def cmd_resolve(args: argparse.Namespace) -> int:
 def add_resolve_parser(sub) -> None:
     rs = sub.add_parser("resolve", help="settle an answer conflict by keeping one answer")
     rs.add_argument("question", help="the conflicted question")
-    rs.add_argument("--keep", required=True, help="the answer that stays; every other current answer is retired")
+    rs.add_argument(
+        "--keep", required=True, help="the answer that stays; every other current answer is retired"
+    )
     rs.set_defaults(func=cmd_resolve)

@@ -451,9 +451,7 @@ def _rail_join(
     return _c(_DIM, row, use_color)
 
 
-def _render_graph(
-    entries: list[dict], args: argparse.Namespace, style: str
-) -> int:
+def _render_graph(entries: list[dict], args: argparse.Namespace, style: str) -> int:
     use_color = False if args.plain else True if args.pretty else _use_color()
     glyphs = _GRAPH_GLYPHS if _use_glyphs() else _GRAPH_GLYPHS_ASCII
     width = shutil.get_terminal_size().columns
@@ -475,9 +473,7 @@ def _render_graph(
     return 0
 
 
-def _render_static(
-    entries: list[dict], args: argparse.Namespace, style: str
-) -> int:
+def _render_static(entries: list[dict], args: argparse.Namespace, style: str) -> int:
     if not entries:
         print("docket: nothing recorded")
         return 0

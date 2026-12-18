@@ -64,11 +64,13 @@ class CheckOrderTests(unittest.TestCase):
         self.assertIn("1 record and 1 retirement", result.stdout)
 
     def test_a_conflict_is_a_warning_and_leaves_the_exit_code_alone(self):
-        result = check([
-            record("question", "q1"),
-            record("decision", "d1", answers=["q1"]),
-            record("decision", "d2", answers=["q1"]),
-        ])
+        result = check(
+            [
+                record("question", "q1"),
+                record("decision", "d1", answers=["q1"]),
+                record("decision", "d2", answers=["q1"]),
+            ]
+        )
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertIn("warning: q1 has 2 current answers: d1, d2", result.stdout)
 

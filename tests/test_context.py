@@ -1262,7 +1262,10 @@ class ConflictBriefingTests(unittest.TestCase):
         line = retirements.make("q1", "Overtaken by events.", author="t")
         line["id"] = "q1.x1"
         delta = build_delta(
-            projected(raw + [line]), since="c2", baseline=projected(raw), raw=raw + [line],
+            projected(raw + [line]),
+            since="c2",
+            baseline=projected(raw),
+            raw=raw + [line],
             ledger="repo",
         )
         self.assertIn("1 retired", delta)

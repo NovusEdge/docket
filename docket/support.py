@@ -105,8 +105,10 @@ def evaluate(
             value, because = CLEAN, ""
             if line is None and target["kind"] == "decision" and applicable.get(head) is False:
                 value, because = FLAGGED, "blocked"
-            elif line is None and level.get(head) == FLAGGED and (
-                head not in circular or high[head] == FLAGGED
+            elif (
+                line is None
+                and level.get(head) == FLAGGED
+                and (head not in circular or high[head] == FLAGGED)
             ):
                 value, because = FLAGGED, "flagged"
         return value, own_head, because

@@ -421,7 +421,10 @@ class ReasoningTests(unittest.TestCase):
 
     def test_migrated_records_with_echoed_alternatives_still_read(self):
         record = ledger.make_record(
-            "decision", "Docket keeps one ledger file.", choice="One file.", author="test",
+            "decision",
+            "Docket keeps one ledger file.",
+            choice="One file.",
+            author="test",
             record_id="d1",
         )
         record["alternatives"] = ["One file."]
@@ -596,8 +599,12 @@ class NewerCorrectionTests(unittest.TestCase):
 class BuiltTests(unittest.TestCase):
     def decision(self, ident="d1", **kwargs):
         return ledger.make_record(
-            "decision", "Docket subsumes dominated sets.", choice="Subsume.", author="t",
-            record_id=ident, **kwargs,
+            "decision",
+            "Docket subsumes dominated sets.",
+            choice="Subsume.",
+            author="t",
+            record_id=ident,
+            **kwargs,
         )
 
     def test_unbuilt_is_written_only_when_false(self):
@@ -625,7 +632,9 @@ class BuiltTests(unittest.TestCase):
         self.assertNotIn("built", projected[0])
 
     def test_an_unbuilt_adopted_decision_still_answers(self):
-        question = ledger.make_record("question", "How are labels bounded?", author="t", record_id="q1")
+        question = ledger.make_record(
+            "question", "How are labels bounded?", author="t", record_id="q1"
+        )
         answer = self.decision(built=False, answers=["q1"])
         projected = {e["id"]: e for e in ledger.project([question, answer])}
         self.assertEqual(projected["q1"]["state"], "resolved")
@@ -638,8 +647,12 @@ class BuiltTests(unittest.TestCase):
             first["id"] = ""
             ledger.append(path, first)
             successor = ledger.make_record(
-                "decision", "Docket subsumes dominated sets eagerly.", choice="Subsume now.",
-                author="t", supersedes=["d1"], supersede_reason="restate",
+                "decision",
+                "Docket subsumes dominated sets eagerly.",
+                choice="Subsume now.",
+                author="t",
+                supersedes=["d1"],
+                supersede_reason="restate",
             )
             successor["id"] = ""
             with self.assertRaisesRegex(ledger.LedgerError, "--built or --not-built"):

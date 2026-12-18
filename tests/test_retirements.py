@@ -10,7 +10,9 @@ from docket import retirements
 
 def claim(ident, **kwargs):
     kwargs.setdefault("state", "accepted")
-    return ledger.make_record("claim", f"Claim {ident} holds.", author="t", record_id=ident, **kwargs)
+    return ledger.make_record(
+        "claim", f"Claim {ident} holds.", author="t", record_id=ident, **kwargs
+    )
 
 
 def retire(ident, target, reason="Redundant with the code.", **extra):
@@ -41,12 +43,12 @@ class RetirementValidationTests(unittest.TestCase):
 
     def test_numbers_increase_per_target(self):
         with self.assertRaisesRegex(ledger.LedgerError, "must increase"):
-            ledger.validate_entries(
-                [claim("c1"), retire("c1.x2", "c1"), retire("c1.x1", "c1")]
-            )
+            ledger.validate_entries([claim("c1"), retire("c1.x2", "c1"), retire("c1.x1", "c1")])
 
     def test_a_second_retire_line_reads_on_read(self):
-        entries = ledger.validate_entries([claim("c1"), retire("c1.x1", "c1"), retire("c1.x2", "c1")])
+        entries = ledger.validate_entries(
+            [claim("c1"), retire("c1.x1", "c1"), retire("c1.x2", "c1")]
+        )
         self.assertEqual(len(entries), 3)
 
     def test_a_retire_line_on_a_superseded_target_reads(self):
@@ -62,9 +64,16 @@ class RetirementValidationTests(unittest.TestCase):
 
     def test_a_review_may_pin_a_retire_line_as_head(self):
         review = {
-            "schema": ledger.SCHEMA, "kind": "review", "id": "c2.r1", "reviews": "c2",
-            "grounds": {"c1": "c1.x1"}, "note": "", "ts": "2026-12-19T00:00:00+00:00",
-            "author": "t", "session": "", "branch": "",
+            "schema": ledger.SCHEMA,
+            "kind": "review",
+            "id": "c2.r1",
+            "reviews": "c2",
+            "grounds": {"c1": "c1.x1"},
+            "note": "",
+            "ts": "2026-12-19T00:00:00+00:00",
+            "author": "t",
+            "session": "",
+            "branch": "",
         }
         entries = ledger.validate_entries(
             [claim("c1"), claim("c2", supports=[["c1"]]), retire("c1.x1", "c1"), review]
@@ -105,37 +114,62 @@ class RetirementProjectionTests(unittest.TestCase):
 
     def test_a_review_of_the_retire_line_clears_it(self):
         review = {
-            "schema": ledger.SCHEMA, "kind": "review", "id": "c2.r1", "reviews": "c2",
-            "grounds": {"c1": "c1.x1"}, "note": "", "ts": "2026-12-19T00:00:00+00:00",
-            "author": "t", "session": "", "branch": "",
+            "schema": ledger.SCHEMA,
+            "kind": "review",
+            "id": "c2.r1",
+            "reviews": "c2",
+            "grounds": {"c1": "c1.x1"},
+            "note": "",
+            "ts": "2026-12-19T00:00:00+00:00",
+            "author": "t",
+            "session": "",
+            "branch": "",
         }
-        out = self.project(claim("c1"), claim("c2", supports=[["c1"]]), retire("c1.x1", "c1"), review)
+        out = self.project(
+            claim("c1"), claim("c2", supports=[["c1"]]), retire("c1.x1", "c1"), review
+        )
         self.assertEqual(out["c2"]["support"], "clean")
 
     def test_an_older_pin_on_the_chain_does_not_waive_it(self):
         old = {
-            "schema": ledger.SCHEMA, "kind": "review", "id": "c3.r1", "reviews": "c3",
-            "grounds": {"c1": "c2"}, "note": "", "ts": "2026-12-19T00:00:00+00:00",
-            "author": "t", "session": "", "branch": "",
+            "schema": ledger.SCHEMA,
+            "kind": "review",
+            "id": "c3.r1",
+            "reviews": "c3",
+            "grounds": {"c1": "c2"},
+            "note": "",
+            "ts": "2026-12-19T00:00:00+00:00",
+            "author": "t",
+            "session": "",
+            "branch": "",
         }
         out = self.project(
-            claim("c1"), claim("c2", supersedes=["c1"]), claim("c3", supports=[["c1"]]),
-            old, retire("c2.x1", "c2"),
+            claim("c1"),
+            claim("c2", supersedes=["c1"]),
+            claim("c3", supports=[["c1"]]),
+            old,
+            retire("c2.x1", "c2"),
         )
         self.assertEqual(out["c3"]["support"], "flagged")
         self.assertEqual(out["c3"]["review_owed"][0]["head"], "c2.x1")
 
     def test_a_retired_record_passes_on_no_inherited_flag(self):
         out = self.project(
-            claim("c1", state="unassessed"), claim("c2", supports=[["c1"]]),
-            claim("c3", supports=[["c2"]]), retire("c2.x1", "c2"),
+            claim("c1", state="unassessed"),
+            claim("c2", supports=[["c1"]]),
+            claim("c3", supports=[["c2"]]),
+            retire("c2.x1", "c2"),
         )
-        self.assertEqual(out["c3"]["review_owed"], [{"ground": "c2", "head": "c2.x1", "because": "retired"}])
+        self.assertEqual(
+            out["c3"]["review_owed"], [{"ground": "c2", "head": "c2.x1", "because": "retired"}]
+        )
 
     def test_a_retired_unsupported_record_still_withdraws_its_ground(self):
         out = self.project(
-            claim("c1", state="rejected"), claim("c2", supports=[["c1"]]),
-            claim("c3", supports=[["c2"]]), retire("c2.x1", "c2"),
+            claim("c1", state="rejected"),
+            claim("c2", supports=[["c1"]]),
+            claim("c3", supports=[["c2"]]),
+            retire("c2.x1", "c2"),
         )
         self.assertEqual(out["c3"]["support"], "unsupported")
 
@@ -146,7 +180,11 @@ class RetirementProjectionTests(unittest.TestCase):
 
     def test_a_line_retired_prerequisite_keeps_the_decision_applicable(self):
         decision = ledger.make_record(
-            "decision", "Docket ships it.", choice="Ship.", author="t", record_id="d1",
+            "decision",
+            "Docket ships it.",
+            choice="Ship.",
+            author="t",
+            record_id="d1",
             depends_on=["c1"],
         )
         out = self.project(claim("c1"), decision, retire("c1.x1", "c1"))
@@ -160,7 +198,9 @@ class RetirementProjectionTests(unittest.TestCase):
 
     def test_supersession_wins_when_it_comes_after(self):
         out = self.project(
-            claim("c1"), claim("c2", supports=[["c1"]]), retire("c1.x1", "c1"),
+            claim("c1"),
+            claim("c2", supports=[["c1"]]),
+            retire("c1.x1", "c1"),
             claim("c3", supersedes=["c1"], supersede_reason="restate"),
         )
         self.assertEqual(out["c1"]["retired_by"], "c3")
@@ -169,7 +209,9 @@ class RetirementProjectionTests(unittest.TestCase):
         self.assertEqual(out["c2"]["support"], "clean")
 
     def test_the_first_retire_line_wins(self):
-        out = self.project(claim("c1"), retire("c1.x1", "c1", reason="A."), retire("c1.x2", "c1", reason="B."))
+        out = self.project(
+            claim("c1"), retire("c1.x1", "c1", reason="A."), retire("c1.x2", "c1", reason="B.")
+        )
         self.assertEqual((out["c1"]["retired_by"], out["c1"]["retired_reason"]), ("c1.x1", "A."))
 
     def test_an_older_reader_skips_the_line_and_warns(self):
@@ -228,7 +270,9 @@ class RetireWriteTests(unittest.TestCase):
         self.assertEqual(ledger.append(self.path, record)["id"], "c4")
 
     def test_consequences_name_citers_and_stranded_questions(self):
-        question = ledger.make_record("question", "Which store do we use?", author="t", record_id="")
+        question = ledger.make_record(
+            "question", "Which store do we use?", author="t", record_id=""
+        )
         answer = claim("c4", answers=["q1"])
         answer["id"] = ""
         ledger.append(self.path, question)
