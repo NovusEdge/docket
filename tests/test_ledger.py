@@ -1,3 +1,5 @@
+import contextlib
+import io
 import json
 import sys
 import tempfile
@@ -7,6 +9,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 import docket.ledger as ledger
+from docket import corrections
 
 
 class LedgerTests(unittest.TestCase):
@@ -544,3 +547,47 @@ class ScopeSplitTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NewerCorrectionTests(unittest.TestCase):
+    def write(self, lines):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        path = Path(directory.name) / "ledger.jsonl"
+        path.write_text("".join(json.dumps(line) + "\n" for line in lines), encoding="utf-8")
+        return path
+
+    def decision(self):
+        return ledger.make_record(
+            "decision", "Docket keeps one file.", choice="One file.", author="t", record_id="d1"
+        )
+
+    def correction(self, fields):
+        line = corrections.make("d1", fields, reason="later docket")
+        line["id"] = "d1.1"
+        return line
+
+    def test_an_uncorrectable_field_is_stripped_and_the_rest_applies(self):
+        path = self.write([self.decision(), self.correction({"built": True, "rationale": "Why."})])
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            entries = ledger.read(path)
+        self.assertEqual(entries[-1]["fields"], {"rationale": "Why."})
+        self.assertIn("newer docket", err.getvalue())
+
+    def test_a_correction_left_empty_is_skipped(self):
+        path = self.write([self.decision(), self.correction({"built": True})])
+        with contextlib.redirect_stderr(io.StringIO()):
+            entries = ledger.read(path)
+        self.assertEqual([e["id"] for e in entries], ["d1"])
+
+    def test_strict_read_refuses_it(self):
+        path = self.write([self.decision(), self.correction({"built": True})])
+        with self.assertRaisesRegex(ledger.LedgerError, "newer docket"):
+            ledger.read(path, strict=True)
+
+    def test_a_decision_only_field_on_a_claim_still_fails(self):
+        claim = ledger.make_record("claim", "Docket reads fast.", author="t", record_id="c1")
+        line = corrections.make("c1", {"decided_by": "user"}, reason="")
+        line["id"] = "c1.1"
+        with self.assertRaisesRegex(ledger.LedgerError, "decision-only"):
+            ledger.read(self.write([claim, line]))

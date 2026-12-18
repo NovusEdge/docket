@@ -370,6 +370,12 @@ def _newer_than_us(value: Any) -> tuple[str, frozenset[str]] | None:
     extra = frozenset(k for k in value if isinstance(k, str)) - allowed
     if extra:
         return f"unknown field(s): {', '.join(sorted(extra))}", extra
+    # No kind can correct these, so a newer docket made them correctable. A field
+    # correctable for some kind but not this target's is a real error, left to validate.
+    if kind == corrections.KIND and isinstance(value.get("fields"), dict):
+        unknown = frozenset(value["fields"]) - corrections.correctable("decision")
+        if unknown:
+            return f"uncorrectable field(s): {', '.join(sorted(unknown))}", unknown
     return None
 
 
@@ -429,7 +435,13 @@ def read(path: Path | str, lock: bool = True, strict: bool = False) -> list[dict
             newer += 1
             if not extra:
                 continue
-            value = {k: v for k, v in value.items() if k not in extra}
+            if reason.startswith("uncorrectable"):
+                fields = {k: v for k, v in value["fields"].items() if k not in extra}
+                if not fields:
+                    continue
+                value = {**value, "fields": fields}
+            else:
+                value = {k: v for k, v in value.items() if k not in extra}
         try:
             record = validate_record(value, prefix=prefix, copy_result=False)
         except SchemaTooOld:
