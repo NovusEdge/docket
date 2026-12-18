@@ -400,14 +400,23 @@ func TestConflictedAndUnbuiltStates(t *testing.T) {
 	}
 	notBuilt := false
 	unbuilt := Entry{ID: "d1", Kind: "decision", State: "adopted", Built: &notBuilt}
-	if got := decisionCondition(unbuilt); got != "not built" {
-		t.Fatalf("decisionCondition = %q, want not built", got)
+	if got := decisionConditions(unbuilt); !slices.Equal(got, []string{"not built", "blocked"}) {
+		t.Fatalf("decisionConditions = %q, want not built and blocked", got)
+	}
+	unbuilt.Applicable = true
+	if got := decisionConditions(unbuilt); !slices.Equal(got, []string{"not built", "applicable"}) {
+		t.Fatalf("decisionConditions = %q, want not built and applicable", got)
+	}
+	unbuilt.Applicable = false
+	m = newModel(GraphData{Version: 2, Entries: []Entry{unbuilt}}, true)
+	if view := ansi.Strip(m.View().Content); !strings.Contains(view, "not built") || !strings.Contains(view, "blocked") {
+		t.Fatalf("tree row hides a tag: %q", view)
 	}
 	var b strings.Builder
 	if err := renderPlain(&b, GraphData{Version: 2, Entries: []Entry{unbuilt}}); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(b.String(), "[decision: adopted, not built]") {
+	if !strings.Contains(b.String(), "[decision: adopted, not built, blocked]") {
 		t.Fatalf("plain overview = %q", b.String())
 	}
 }

@@ -110,7 +110,7 @@ func renderPlain(w io.Writer, data GraphData) error {
 			state := sanitize(stateLabel(displayState))
 			if e.Kind != "" {
 				label += " [" + sanitize(kindLabel(e.Kind)) + ": " + state
-				if condition := decisionCondition(e); condition != "" {
+				for _, condition := range decisionConditions(e) {
 					label += ", " + condition
 					if condition == "blocked" && len(e.BlockedBy) > 0 {
 						label += " by " + strings.Join(sanitizeList(e.BlockedBy), ", ")

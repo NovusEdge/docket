@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"unicode"
@@ -413,11 +414,11 @@ func (m model) detailText(id string) string {
 	fmt.Fprintf(&b, "%s  %s", m.paint(idStyle, sanitize(e.ID)), m.paint(kindStyle, sanitize(kindLabel(kind))))
 	if effective != "" {
 		styleState := effective
-		if condition := decisionCondition(e); condition == "blocked" {
-			styleState = condition
+		if isBlocked(e) {
+			styleState = "blocked"
 		}
 		fmt.Fprintf(&b, "  %s", m.paint(m.stateStyle(styleState), sanitize(stateLabel(effective))))
-		if condition := decisionCondition(e); condition == "blocked" || condition == "not built" {
+		for _, condition := range warningConditions(e) {
 			fmt.Fprintf(&b, "  %s", m.paint(m.stateStyle(condition), condition))
 		}
 	}
@@ -883,9 +884,8 @@ func (m model) View() tea.View {
 		label := prefix + mark + " " + idCell
 		if e.Kind != "" || overviewState(e) != "" {
 			displayState := overviewState(e)
-			condition := decisionCondition(e)
 			styleState := displayState
-			if condition == "blocked" {
+			if isBlocked(e) {
 				styleState = "blocked"
 			}
 			state := sanitize(stateLabel(displayState))
@@ -904,7 +904,7 @@ func (m model) View() tea.View {
 				}
 				label += "  " + state
 			}
-			if condition == "blocked" || condition == "not built" {
+			for _, condition := range warningConditions(e) {
 				tag := condition
 				if !selectedRow {
 					tag = m.paint(m.stateStyle(condition), tag)
@@ -1085,17 +1085,30 @@ func overviewState(entry Entry) string {
 	return entry.RecordedState
 }
 
-func decisionCondition(entry Entry) string {
+// decisionConditions are the tags an adopted decision wears. An unbuilt
+// decision can also be blocked, so the two are independent.
+func decisionConditions(entry Entry) []string {
 	if !strings.EqualFold(entry.Kind, "decision") || !strings.EqualFold(overviewState(entry), "adopted") {
-		return ""
+		return nil
 	}
+	var tags []string
 	if entry.Built != nil && !*entry.Built {
-		return "not built"
+		tags = append(tags, "not built")
 	}
 	if entry.Applicable {
-		return "applicable"
+		return append(tags, "applicable")
 	}
-	return "blocked"
+	return append(tags, "blocked")
+}
+
+// warningConditions are the conditions the tree and detail views tag; an
+// applicable decision carries no tag there.
+func warningConditions(entry Entry) []string {
+	return slices.DeleteFunc(decisionConditions(entry), func(c string) bool { return c == "applicable" })
+}
+
+func isBlocked(entry Entry) bool {
+	return slices.Contains(decisionConditions(entry), "blocked")
 }
 
 func kindLabel(kind string) string {
