@@ -116,7 +116,7 @@ export default function App() {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
-        document.getElementById('search')?.focus()
+        focusSearch()
         return
       }
       // Radix consumes the Escape that closes its dialog, but React re-registers this listener before the event reaches window.
@@ -139,7 +139,7 @@ export default function App() {
       const inRow = t instanceof HTMLElement && !!t.closest('[data-row]')
       if (key === '/') {
         e.preventDefault()
-        document.getElementById('search')?.focus()
+        focusSearch()
       } else if (key === '?') setHelp(true)
       else if (key === 'g') pendingG.current = setTimeout(() => { pendingG.current = undefined }, 1000)
       else if (inTimeline && (key === 'j' || (key === 'ArrowDown' && inRow))) {
@@ -182,7 +182,7 @@ export default function App() {
           <FloatingToolbar
             state={state} patch={patch} query={filter} onQuery={setFilter} records={scoped} onPick={select}
             commands={buildCommands({ state, patch, theme, setTheme, showInGraph, copyLink: () => void navigator.clipboard?.writeText(location.href), exportGraph: state.view === 'graph' ? f => exportRef.current?.(f) : undefined })}
-            counts={counts} attention={attention} hasRecord={!!drawerId} drawerOpen={drawerOpen} onDrawer={setDrawerOpen}
+            counts={counts} attention={attention} hasRecord={!!drawerId} drawerOpen={drawerOpen} onDrawer={setDrawerOpen} theme={theme} onTheme={setTheme}
           />
           {!live && updatedAt && (
             <div role="status" className="fixed left-1/2 top-16 z-20 -translate-x-1/2 rounded-md bg-attn-bg px-3 py-1 text-attn">
@@ -198,6 +198,8 @@ export default function App() {
     </TooltipProvider>
   )
 }
+
+const focusSearch = () => document.querySelector<HTMLInputElement>('[data-search]')?.focus()
 
 const UNREACHABLE: EmptyState = {
   title: 'Cannot reach the docket server at this address.',

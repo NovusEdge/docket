@@ -1,5 +1,5 @@
 import { useReactFlow } from '@xyflow/react'
-import { Check, History, Layers, ListFilter, Maximize, Minus, Orbit, PanelRight, PanelRightClose, Spline, Target, Waypoints, type LucideIcon } from 'lucide-react'
+import { Check, History, Layers, ListFilter, Maximize, PanelRight, PanelRightClose, Settings2, Waypoints, type LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -11,6 +11,7 @@ import { fitOptions } from '@/graph/graph-canvas'
 import { HOPS_ALL, HOPS_LEDGER } from '@/graph/layout'
 import type { PaletteCommand } from '@/lib/commands'
 import type { DocketRecord, Kind } from '@/lib/model'
+import type { ThemeChoice } from '@/lib/theme'
 import { filtersNarrowed, type ViewState } from '@/lib/url-state'
 import { cn } from '@/lib/utils'
 import { ToolbarSearch } from './toolbar-search'
@@ -88,6 +89,38 @@ export interface ToolbarProps {
   hasRecord: boolean
   drawerOpen: boolean
   onDrawer(open: boolean): void
+  theme: ThemeChoice
+  onTheme(t: ThemeChoice): void
+}
+
+function Choice<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: [T, string][]; onChange(v: T): void }) {
+  return (
+    <div className="grid gap-1.5">
+      <span className="text-xs text-ink-3">{label}</span>
+      <ToggleGroup type="single" variant="outline" size="sm" value={value} onValueChange={v => v && onChange(v as T)} aria-label={label} className="w-full">
+        {options.map(([v, text]) => (
+          <ToggleGroupItem key={v} value={v} className="flex-1 data-[state=on]:bg-ink data-[state=on]:text-paper">{text}</ToggleGroupItem>
+        ))}
+      </ToggleGroup>
+    </div>
+  )
+}
+
+function SettingsMenu({ state, patch, theme, onTheme }: Pick<ToolbarProps, 'state' | 'patch' | 'theme' | 'onTheme'>) {
+  return (
+    <Popover>
+      <Tip label="Settings">
+        <PopoverTrigger asChild>
+          <Button variant="ghost" size="icon" className="size-8" aria-label="Settings"><Settings2 className="size-4" /></Button>
+        </PopoverTrigger>
+      </Tip>
+      <PopoverContent align="end" className="grid w-64 gap-3 p-3">
+        <Choice label="Graph layout" value={state.layout} onChange={layout => patch({ layout })} options={[['rings', 'Rings by hop'], ['organic', 'Organic']]} />
+        <Choice label="Links" value={state.links} onChange={links => patch({ links })} options={[['curved', 'Curved'], ['straight', 'Straight']]} />
+        <Choice label="Theme" value={theme} onChange={onTheme} options={[['light', 'Light'], ['dark', 'Dark'], ['system', 'System']]} />
+      </PopoverContent>
+    </Popover>
+  )
 }
 
 export function FloatingToolbar(p: ToolbarProps) {
@@ -120,10 +153,6 @@ export function FloatingToolbar(p: ToolbarProps) {
               <span className="w-[6ch] font-mono text-xs font-semibold text-ink-2">{hopsLabel(p.state.hops)}</span>
             </div>
           </Tip>
-          {sep}
-          <Toggles value={p.state.layout} onChange={layout => p.patch({ layout })} options={[['rings', Target, 'Rings by hop'], ['organic', Orbit, 'Organic']]} />
-          <Toggles value={p.state.links} onChange={links => p.patch({ links })} options={[['curved', Spline, 'Curved links'], ['straight', Minus, 'Straight links']]} />
-          {sep}
           <Tip label="Fit to screen">
             <Button variant="ghost" size="icon" className="size-8" aria-label="Fit to screen" onClick={() => void flow.fitView(fitOptions(besideDrawer))}><Maximize className="size-4" /></Button>
           </Tip>
@@ -131,6 +160,7 @@ export function FloatingToolbar(p: ToolbarProps) {
       )}
       {sep}
       <FilterMenu state={p.state} patch={p.patch} counts={p.counts} attention={p.attention} />
+      <SettingsMenu state={p.state} patch={p.patch} theme={p.theme} onTheme={p.onTheme} />
       <Tip label={besideDrawer ? 'Hide details' : 'Show details'}>
         <Button variant="ghost" size="icon" className="size-8" aria-label={besideDrawer ? 'Hide details' : 'Show details'} disabled={!p.hasRecord} onClick={() => p.onDrawer(!p.drawerOpen)}>
           {besideDrawer ? <PanelRightClose className="size-4" /> : <PanelRight className="size-4" />}

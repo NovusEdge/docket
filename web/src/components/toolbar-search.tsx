@@ -99,8 +99,9 @@ export function ToolbarSearch({ query, onQuery, records, selected, commands, onP
         leave()
       }}
     >
+      {/* cmdk replaces any id with its own, so App's / and ⌘K find the input by this attribute. */}
       <CommandInput
-        id="search" value={query} placeholder="Search" aria-label="Search records or run a command" className="h-8"
+        data-search value={query} placeholder="Search" aria-label="Search records or run a command" className="h-8"
         onValueChange={q => { onQuery(q); setOpen(true) }} onFocus={() => setOpen(true)} onBlur={() => setOpen(false)}
       />
       {open && (
