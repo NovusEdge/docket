@@ -1,4 +1,5 @@
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -189,6 +190,47 @@ class RetirementProjectionTests(unittest.TestCase):
                     entries = ledger.read(path)
         self.assertEqual([e["id"] for e in entries], ["c1"])
         self.assertIn("newer docket", err.getvalue())
+
+
+class RetireWriteTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.path = Path(directory.name) / "ledger.jsonl"
+        for record in (claim("c1"), claim("c2", supports=[["c1"]]), claim("c3", supersedes=["c1"])):
+            record["id"] = ""
+            ledger.append(self.path, record)
+
+    def test_append_allocates_the_id(self):
+        line = ledger.append(self.path, retirements.make("c2", "Redundant."))
+        self.assertEqual(line["id"], "c2.x1")
+
+    def test_retiring_a_superseded_record_is_refused(self):
+        with self.assertRaisesRegex(ledger.LedgerError, "already superseded"):
+            ledger.append(self.path, retirements.make("c1", "Gone."))
+
+    def test_retiring_a_retired_record_is_refused(self):
+        ledger.append(self.path, retirements.make("c2", "Redundant."))
+        with self.assertRaisesRegex(ledger.LedgerError, "already retired"):
+            ledger.append(self.path, retirements.make("c2", "Again."))
+
+    def test_a_new_record_citing_a_retired_one_is_refused(self):
+        ledger.append(self.path, retirements.make("c2", "Redundant."))
+        record = claim("c4", supports=[["c2"]])
+        record["id"] = ""
+        with self.assertRaisesRegex(ledger.LedgerError, "c2 is retired"):
+            ledger.append(self.path, record)
+
+    def test_superseding_a_retired_record_is_allowed(self):
+        ledger.append(self.path, retirements.make("c2", "Redundant."))
+        record = claim("c4", supersedes=["c2"], supersede_reason="restate")
+        record["id"] = ""
+        self.assertEqual(ledger.append(self.path, record)["id"], "c4")
+
+    def test_consequences_name_citers_and_stranded_questions(self):
+        entries = ledger.project(ledger.read(self.path), validated=True)
+        citers, questions = retirements.consequences(entries, "c1")
+        self.assertEqual((citers, questions), (["c2"], []))
 
 
 if __name__ == "__main__":

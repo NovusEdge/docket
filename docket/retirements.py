@@ -87,6 +87,36 @@ def allocate(entries: list[dict[str, Any]], target: str) -> str:
     return f"{target}.x{highest + 1}"
 
 
+def refuse(entries: list[dict[str, Any]], line: dict[str, Any]) -> None:
+    """Write-time refusals for a retire line that arrived without an id."""
+    from docket.ledger import project
+
+    target = next((e for e in project(entries, validated=True) if e["id"] == line["retires"]), None)
+    if target is None:
+        raise _error(line["id"], f"no record {line['retires']!r} to retire")
+    if target.get("retired_reason"):
+        raise _error(line["id"], f"{line['retires']} is already retired by {target['retired_by']}")
+    if target.get("retired_by"):
+        raise _error(line["id"], f"{line['retires']} is already superseded by {target['retired_by']}")
+
+
+def consequences(projected: list[dict[str, Any]], target: str) -> tuple[list[str], list[str]]:
+    """Current records citing the target, and questions only it was answering."""
+    citers = [
+        e["id"]
+        for e in projected
+        if not e.get("retired_by")
+        and (target in e.get("depends_on", []) or any(target in g for g in e.get("supports", [])))
+    ]
+    record = next(e for e in projected if e["id"] == target)
+    questions = [
+        q
+        for q in record.get("answers", [])
+        if any(e["id"] == q and e.get("resolved_by") == [target] for e in projected)
+    ]
+    return citers, questions
+
+
 def make(
     target: str,
     reason: str,

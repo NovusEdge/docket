@@ -829,7 +829,7 @@ def _batch_refs(record: dict[str, Any], written: list[dict[str, Any]]) -> dict[s
             else group
             for group in record["supports"]
         ]
-    for field in ("corrects", "reviews"):
+    for field in ("corrects", "reviews", "retires"):
         if isinstance(record.get(field), str):
             record[field] = get(record[field])
     return record
@@ -873,8 +873,23 @@ def append_many(
                     # the caller saw before it.
                     reviews.refuse(entries, candidate)
                 validate_record(candidate, previous=entries)
+            elif candidate.get("kind") == retirements.KIND:
+                if not candidate.get("id"):
+                    candidate["id"] = retirements.allocate(entries, str(candidate.get("retires", "")))
+                    retirements.refuse(entries, candidate)
+                validate_record(candidate, previous=entries)
             else:
                 if not candidate.get("id"):
+                    # Superseding a line-retired record stays allowed: it is the undo path.
+                    line_retired = {
+                        e["retires"] for e in entries if e.get("kind") == retirements.KIND
+                    } - {t for e in entries for t in e.get("supersedes", [])}
+                    cited = {r for g in candidate.get("supports", []) for r in g}
+                    cited |= set(candidate.get("depends_on", [])) | set(candidate.get("answers", []))
+                    if retired_refs := sorted(cited & line_retired):
+                        raise _error(
+                            "record", f"{retired_refs[0]} is retired; cite its successor or nothing"
+                        )
                     if candidate.get("kind") == "decision" and not stated:
                         superseded = [e for e in entries if e.get("id") in candidate["supersedes"]]
                         if any(is_unbuilt(e) for e in superseded):

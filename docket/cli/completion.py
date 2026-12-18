@@ -64,6 +64,7 @@ _COMPLETION_CMDS = (
     "question",
     "correct",
     "review",
+    "retire",
     "list",
     "show",
     "graph",

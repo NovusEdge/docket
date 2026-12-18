@@ -1013,6 +1013,22 @@ class RetireLineReaderTests(unittest.TestCase):
         self.assertIn("retired by c1.x1", result.stdout)
 
 
+class RetireCliTests(unittest.TestCase):
+    def test_retire_prints_the_line_and_warns_about_citers(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".git").mkdir()
+            self.assertEqual(run(root, "claim", "Writes are always durable.", "--scope", ".").returncode, 0)
+            second = run(root, "claim", "Reads are always fast.", "--supports", "c1", "--scope", ".")
+            self.assertEqual(second.returncode, 0, second.stderr)
+            result = run(root, "retire", "c1", "--reason", "In the code.")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout.strip(), "c1.x1  retires c1")
+            self.assertIn("records citing c1 now owe review: c2", result.stderr)
+            missing = run(root, "retire", "c9", "--reason", "x")
+            self.assertEqual(missing.returncode, 1)
+
+
 class UnbuiltCliTests(unittest.TestCase):
     def test_not_built_shows_in_list_show_and_where(self):
         with tempfile.TemporaryDirectory() as tmp:
