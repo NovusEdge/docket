@@ -218,8 +218,11 @@ def _render_record(
     if _list(entry.get("evidence")):
         lines.append(f"evidence: {_json(_list(entry.get('evidence')))}")
     if _is_retired(entry):
+        reason = _text(entry.get("retired_reason"))
         lines.append(
-            f"warning: retired by {_text(entry.get('retired_by'))}; this historical record is not current support."
+            f"warning: retired by {_text(entry.get('retired_by'))}: {reason}"
+            if reason
+            else f"warning: retired by {_text(entry.get('retired_by'))}; this historical record is not current support."
         )
     unusable = (
         _is_retired(entry)

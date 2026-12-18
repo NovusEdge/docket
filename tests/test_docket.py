@@ -18,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from docket import ROOT, ledger  # noqa: E402
 from docket import env as docket_env  # noqa: E402
+from docket import retirements  # noqa: E402
 from docket.cli import autoscope as cli_autoscope  # noqa: E402
 from docket.cli import context_cmd as cli_context_cmd  # noqa: E402
 from docket.cli import graph as cli_graph  # noqa: E402
@@ -34,7 +35,6 @@ DOCKET = str(Path(__file__).resolve().parent.parent / "bin" / "docket")
 docket_cli = types.SimpleNamespace(
     make_record=make_record,
     read=docket_env.read,
-    retired_by=docket_env.retired_by,
     _graph_payload=cli_graph._graph_payload,
     auto_scope_files=cli_autoscope.auto_scope_files,
 )
@@ -506,7 +506,7 @@ class GraphDispatchTests(unittest.TestCase):
             result = run(root, "init")
             self.assertEqual(result.returncode, 0, result.stderr)
             entries = docket_cli.read(ledger)
-            payload = docket_cli._graph_payload(entries, docket_cli.retired_by(entries))
+            payload = docket_cli._graph_payload(entries)
             self.assertEqual(payload["version"], 2)
             by_id = {entry["id"]: entry for entry in payload["entries"]}
             self.assertEqual(by_id["d1"]["kind"], "decision")
@@ -977,6 +977,40 @@ def _graph_args(**overrides):
     }
     values.update(overrides)
     return argparse.Namespace(**values)
+
+
+class RetireLineReaderTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        (self.root / ".git").mkdir()
+        path = self.root / ".docket" / "ledger.jsonl"
+        path.parent.mkdir()
+        line = retirements.make("c1", "Redundant with the code.", author="test")
+        line["id"] = "c1.x1"
+        records = [
+            make_record("claim", "Writes are durable.", state="accepted", author="test", record_id="c1"),
+            make_record("claim", "Reads are fast.", state="accepted", author="test", record_id="c2"),
+            line,
+        ]
+        path.write_text("".join(json.dumps(item) + "\n" for item in records))
+
+    def test_list_hides_a_line_retired_record_unless_asked(self):
+        plain = run(self.root, "list", "--plain").stdout
+        self.assertNotIn("c1", plain)
+        self.assertIn("c2", plain)
+        self.assertIn("c1", run(self.root, "list", "--plain", "--superseded").stdout)
+
+    def test_show_names_the_retire_line_and_its_reason(self):
+        out = run(self.root, "show", "c1").stdout
+        self.assertIn("Retired by: c1.x1", out)
+        self.assertIn("Reason: Redundant with the code.", out)
+
+    def test_graph_draws_the_record_as_retired(self):
+        result = run(self.root, "graph", "--no-interactive", "--plain")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("retired by c1.x1", result.stdout)
 
 
 class UnbuiltCliTests(unittest.TestCase):

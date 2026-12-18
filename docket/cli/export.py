@@ -85,7 +85,7 @@ def selection(args: argparse.Namespace) -> tuple[list[dict], list[dict], bool]:
     from docket.cli.graph import _graph_entries
 
     query = where.parse(getattr(args, "where", None) or "")
-    entries, _ = _graph_entries(args)
+    entries = _graph_entries(args)
     shown = [e for e in entries if query.matches(e)]
     return entries, shown, bool(getattr(args, "superseded", False)) or query.wants_retired
 

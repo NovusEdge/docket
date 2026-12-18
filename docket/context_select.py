@@ -13,6 +13,7 @@ from docket import support
 from docket.context_model import (
     _effective_state,
     _id,
+    _is_line_retired,
     _is_retired,
     _list,
     _scope_strength,
@@ -177,7 +178,9 @@ def _supersession_maps(
     if _last_maps is not None and _last_maps[0] is by_id and _last_maps[1] == len(by_id):
         return _last_maps[2], _last_maps[3]
     retired = {
-        _id(item): _text(item.get("retired_by")) for item in by_id.values() if _is_retired(item)
+        _id(item): _text(item.get("retired_by"))
+        for item in by_id.values()
+        if _is_retired(item) and not _is_line_retired(item)
     }
     reason_of = {
         _id(item): _text(item.get("supersede_reason")) or support.DEFAULT_REASON
@@ -225,7 +228,12 @@ def _blocking_paths(
             if "reverse" in crossed:
                 paths.append(list(trail[1:]) + [target_id])
                 continue
-            if head in trail or head not in by_id or _available(by_id[head]):
+            if (
+                head in trail
+                or head not in by_id
+                or _available(by_id[head])
+                or _is_line_retired(by_id[head])
+            ):
                 continue
             step = trail + (head,)
             before = len(paths)

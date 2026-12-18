@@ -15,7 +15,7 @@ import textwrap
 from docket import corrections, env, ledger, support, where
 from docket.cli.term import _DIM, _STATE_COLOR, _c, _match, _use_color
 from docket.context_model import positions
-from docket.env import LEDGER, justification_sets, read, retired_by
+from docket.env import LEDGER, justification_sets, read
 from docket.ledger import project
 
 _LIST_ID_W, _LIST_STATE_W = 5, 9
@@ -81,9 +81,8 @@ def cmd_list(args: argparse.Namespace) -> int:
         return 2
     query = where.parse(getattr(args, "where", None) or "")
     entries = project(read(env.ledger_path()), validated=True)
-    retired = retired_by(entries)
     if not args.superseded and not query.wants_retired:
-        entries = [e for e in entries if e.get("id") not in retired]
+        entries = [e for e in entries if not e.get("retired_by")]
     if args.state:
         entries = [e for e in entries if e.get("state") == args.state]
     if getattr(args, "kind", None):
@@ -121,7 +120,8 @@ def cmd_list(args: argparse.Namespace) -> int:
         sets = justification_sets(e)
         # " | " separates alternatives; each alternative's own ids stay comma-joined.
         dep = f"  <- {' | '.join(','.join(s) for s in sets)}" if sets else ""
-        gone = f"  (superseded by {retired[e['id']]})" if e.get("id") in retired else ""
+        verb = "retired" if e.get("retired_reason") else "superseded"
+        gone = f"  ({verb} by {e['retired_by']})" if e.get("retired_by") else ""
 
         id_str = _c(_STATE_COLOR.get(e["state"], _DIM), f"{e['id']:<{_LIST_ID_W}}", use_color)
         state_str = _c(
@@ -208,9 +208,10 @@ def cmd_show(args: argparse.Namespace) -> int:
     supersedes = e.get("supersedes") or []
     if supersedes:
         field("Supersedes", ", ".join(cite(i) for i in supersedes))
-    retired = retired_by(entries)
-    if e["id"] in retired:
-        field("Superseded by", cite(retired[e["id"]]))
+    if e.get("retired_by"):
+        field("Retired by" if e.get("retired_reason") else "Superseded by", cite(e["retired_by"]))
+    if e.get("retired_reason"):
+        field("Reason", e["retired_reason"])
     if e.get("depends_on"):
         field("Depends on", ", ".join(cite(i) for i in e["depends_on"]))
     if e.get("answers"):

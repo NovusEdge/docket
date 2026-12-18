@@ -390,7 +390,7 @@ class ExportCliTests(unittest.TestCase):
         args = argparse.Namespace(plain=True, pretty=False)
         out = io.StringIO()
         with redirect_stdout(out):
-            code = _render_graph(entries, {}, args, "forest")
+            code = _render_graph(entries, args, "forest")
         self.assertEqual(code, 0)
         text = out.getvalue()
         self.assertLess(text.index("c7"), text.index("d1"))

@@ -205,6 +205,7 @@ def cmd_check(args: argparse.Namespace) -> int:
     records = 0
     correction_lines = 0
     review_lines = 0
+    retirement_lines = 0
     for number, line in enumerate(lines, 1):
         if not line.strip():
             continue
@@ -213,9 +214,11 @@ def cmd_check(args: argparse.Namespace) -> int:
         except json.JSONDecodeError as exc:
             faults.append(f"line {number}: invalid JSON: {exc.msg}")
             continue
-        if isinstance(record, dict) and record.get("kind") in ("correction", "review"):
+        if isinstance(record, dict) and record.get("kind") in ("correction", "review", "retirement"):
             if record["kind"] == "review":
                 review_lines += 1
+            elif record["kind"] == "retirement":
+                retirement_lines += 1
             else:
                 correction_lines += 1
             # Kept out of seen: a feature that names a correction id names
@@ -267,6 +270,8 @@ def cmd_check(args: argparse.Namespace) -> int:
         summary = f"{records} record{'s' if records != 1 else ''}"
         if correction_lines:
             summary += f" and {correction_lines} correction{'s' if correction_lines != 1 else ''}"
+        if retirement_lines:
+            summary += f" and {retirement_lines} retirement{'s' if retirement_lines != 1 else ''}"
         if review_lines:
             summary += f" and {review_lines} review{'s' if review_lines != 1 else ''}"
         print(f"docket: {path} reads cleanly, {summary}")

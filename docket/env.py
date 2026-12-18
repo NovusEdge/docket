@@ -140,13 +140,3 @@ def read(path: Path, lock: bool = True, strict: bool = False) -> list[dict]:
 
 def justification_sets(e: dict) -> list[list[str]]:
     return e.get("supports", [])
-
-
-def retired_by(entries: list[dict]) -> dict[str, str]:
-    """Map each superseded ID to its replacement.
-
-    Tolerates a raw entry, unlike docket.ledger.retired_by, which subscripts
-    "supersedes" and raises KeyError on anything project() has not filled in.
-    Callers here pass read() output straight through.
-    """
-    return {target: e["id"] for e in entries for target in e.get("supersedes", [])}

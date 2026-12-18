@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from docket import ledger
+from docket import ledger, retirements
 
 DOCKET = str(Path(__file__).resolve().parent.parent / "bin" / "docket")
 
@@ -54,6 +54,14 @@ class CheckOrderTests(unittest.TestCase):
         self.assertEqual(result.stdout.count("docket migrate"), 1, result.stdout)
         self.assertIn("schema 2", result.stdout)
         self.assertNotIn("docket rebase", result.stdout)
+
+    def test_a_retire_line_is_not_a_malformed_record_id(self):
+        line = retirements.make("c1", "Redundant with the code.", author="t")
+        line["id"] = "c1.x1"
+        result = check([record("claim", "c1", state="accepted"), line])
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertNotIn("malformed id", result.stdout)
+        self.assertIn("1 record and 1 retirement", result.stdout)
 
 
 if __name__ == "__main__":

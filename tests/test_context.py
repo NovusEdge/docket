@@ -2,6 +2,7 @@ import re
 import unittest
 from pathlib import Path
 
+from docket import retirements
 from docket.context import build_context, build_delta
 from docket.context_model import positions
 from docket.context_select import _blocking_paths, _term_weights
@@ -554,6 +555,19 @@ class ContextTests(unittest.TestCase):
         ]
         rendered = build_context(projected(records), files=("lib/cache.py",), ledger="repo")
         self.assertIn("blocked: d2 -> c1 disputed", rendered)
+
+    def test_a_line_retired_prerequisite_does_not_block_and_warns_with_the_reason(self):
+        line = retirements.make("c1", "Redundant with the code.", author="t")
+        line["id"] = "c1.x1"
+        records = [
+            entry("c1", "claim", "Prerequisite", state="accepted"),
+            entry("d2", "decision", "Uses it", choice="x", scope=("lib/**",), depends_on=("c1",)),
+            line,
+        ]
+        rendered = build_context(projected(records), files=("lib/cache.py",), ledger="repo")
+        self.assertNotIn("blocked:", rendered)
+        self.assertIn("warning: retired by c1.x1: Redundant with the code.", rendered)
+        self.assertNotIn("not current support", rendered)
 
     def test_blocking_path_names_retirement_rather_than_recorded_state(self):
         records = [
