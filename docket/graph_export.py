@@ -45,12 +45,13 @@ _ESCAPES = str.maketrans({'"': "'", "\n": " ", "\r": " "})
 
 
 def _label(entry: Mapping[str, Any], detail: int) -> str:
+    suffix = " (not built)" if entry.get("built") is False else ""
     text = str(entry.get("text", "")).translate(_ESCAPES).strip()
     if detail <= 0 or not text:
-        return str(entry["id"])
+        return f"{entry['id']}{suffix}"
     if len(text) > detail:
         text = text[: detail - 1].rstrip() + "…"
-    return f"{entry['id']} {text}"
+    return f"{entry['id']} {text}{suffix}"
 
 
 def _edges(entries: list[dict[str, Any]]) -> list[tuple[str, str, str]]:

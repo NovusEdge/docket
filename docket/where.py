@@ -20,7 +20,7 @@ from docket.context_model import _list, _normalize_path, scope_strength
 from docket.ledger import KINDS, STATES
 
 FIELDS = ("after", "author", "before", "branch", "is", "kind", "scope", "state", "was")
-IS_VALUES = ("blocked", "corrected", "flagged", "pinned", "retired", "unsupported")
+IS_VALUES = ("blocked", "corrected", "flagged", "pinned", "retired", "unbuilt", "unsupported")
 STATE_VALUES = tuple(sorted({state for values in STATES.values() for state in values}))
 _TEXT_KEYS = ("id", "text", "choice", "rationale")
 _FIELD_RE = re.compile(r"[A-Za-z]+")
@@ -198,6 +198,8 @@ def _is(value: str, entry: Mapping[str, Any]) -> bool:
         return bool(entry.get("corrections"))
     if value == "retired":
         return bool(entry.get("retired_by"))
+    if value == "unbuilt":
+        return entry.get("kind") == "decision" and entry.get("built") is False
     # The viewer's rule, graph/model.go decisionCondition. blocked_by cannot
     # decide it: project() sets blocked_by to the record's own id for every
     # retired or revoked decision.

@@ -22,6 +22,11 @@ _LIST_ID_W, _LIST_STATE_W = 5, 9
 _LIST_HEAD_W = _LIST_ID_W + 1 + _LIST_STATE_W + 1  # clears the id+state columns
 
 
+def _state_label(e: dict) -> str:
+    state = e.get("state", "")
+    return f"{state}, not built" if state == "adopted" and ledger.is_unbuilt(e) else state
+
+
 def _list_dim_tail(line: str, marker: str, use_color: bool) -> str:
     """Dim a line from `marker` onward, if the line carries it at all.
 
@@ -109,7 +114,7 @@ def cmd_list(args: argparse.Namespace) -> int:
             # makes the mode scannable and pipeable into grep.
             room = max(width - _LIST_ID_W - _LIST_STATE_W - 2, 20)
             question = textwrap.shorten(e["text"], width=room, placeholder="...")
-            print(f"{id_str} {e['state']:<{_LIST_STATE_W}} {question}")
+            print(f"{id_str} {_state_label(e):<{_LIST_STATE_W}} {question}")
         return 0
 
     for e in entries:
@@ -120,7 +125,7 @@ def cmd_list(args: argparse.Namespace) -> int:
 
         id_str = _c(_STATE_COLOR.get(e["state"], _DIM), f"{e['id']:<{_LIST_ID_W}}", use_color)
         state_str = _c(
-            _STATE_COLOR.get(e["state"], _DIM), f"{e['state']:<{_LIST_STATE_W}}", use_color
+            _STATE_COLOR.get(e["state"], _DIM), f"{_state_label(e):<{_LIST_STATE_W}}", use_color
         )
 
         avail = max(width - _LIST_HEAD_W, 20)
@@ -190,7 +195,7 @@ def cmd_show(args: argparse.Namespace) -> int:
             print(line)
 
     for line in textwrap.wrap(
-        f"{e['id']}  {e.get('kind', '')}  {e.get('state', '')}  {e.get('text', '')}",
+        f"{e['id']}  {e.get('kind', '')}  {_state_label(e)}  {e.get('text', '')}",
         width=width,
         subsequent_indent=" " * 15,
     ):

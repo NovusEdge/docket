@@ -979,6 +979,30 @@ def _graph_args(**overrides):
     return argparse.Namespace(**values)
 
 
+class UnbuiltCliTests(unittest.TestCase):
+    def test_not_built_shows_in_list_show_and_where(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".git").mkdir()
+            result = run(
+                root, "decision", "Docket subsumes dominated sets.", "--choice", "x",
+                "--not-built", "--scope", ".", "--cost", "none",
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            result = run(root, "list", "--where", "is:unbuilt", "--plain")
+            self.assertIn("d1", result.stdout)
+            self.assertIn("adopted, not built", result.stdout)
+            self.assertIn("adopted, not built", run(root, "show", "d1").stdout)
+            self.assertIn("not built", run(root, "context").stdout)
+            successor = run(
+                root, "decision", "Docket subsumes sets eagerly.", "--choice", "y", "--supersedes", "d1",
+                "--supersede-reason", "restate", "--scope", ".", "--cost", "none",
+            )
+            self.assertEqual(successor.returncode, 1)
+            self.assertIn("--built or --not-built", successor.stderr)
+            self.assertEqual(run(root, "list", "--where", "is:unbuilt", "--plain").stdout.count("d1"), 1)
+
+
 class WhereCliTests(unittest.TestCase):
     def list_ids(self, root, *flags):
         result = run(root, "list", "--json", *flags)

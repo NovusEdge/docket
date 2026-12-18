@@ -175,7 +175,8 @@ def _render_record(
         tags.append("historical")
     if _list(entry.get("corrections")):
         tags.append("corrected")
-    lines = [f"### {ident} | {kind} | {state} [{', '.join(tags)}]"]
+    shown_state = f"{state}, not built" if entry.get("built") is False else state
+    lines = [f"### {ident} | {kind} | {shown_state} [{', '.join(tags)}]"]
     lines.append(f"text: {_text(entry.get('text'))}")
     if recorded_state != state:
         lines.append(f"recorded state: {recorded_state}")

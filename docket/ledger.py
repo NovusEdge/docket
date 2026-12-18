@@ -56,7 +56,7 @@ COMMON_DEFAULTS: dict[str, Any] = {
 COMMON_FIELDS = frozenset(
     {"schema", "kind", "id", "text", "state", "ts", "author", "session", "branch", *COMMON_DEFAULTS}
 )
-DECISION_FIELDS = frozenset({"choice", "alternatives", "decided_by"})
+DECISION_FIELDS = frozenset({"choice", "alternatives", "decided_by", "built"})
 AUDIT_FIELDS = frozenset({"legacy", "migrated_from"})
 ALLOWED_FIELDS = COMMON_FIELDS | DECISION_FIELDS | AUDIT_FIELDS | {"supersede_reason"}
 _LINE_FIELDS = {
@@ -114,6 +114,7 @@ def make_record(
     session: str = "",
     branch: str = "",
     decided_by: str | None = None,
+    built: bool = True,
     ts: str | None = None,
     record_id: str | None = None,
 ) -> dict[str, Any]:
@@ -156,9 +157,13 @@ def make_record(
         record["choice"] = choice if choice is not None else ""
         record["alternatives"] = alternatives.copy() if alternatives is not None else []
         record["decided_by"] = decided_by if decided_by is not None else ""
+        if not built:
+            record["built"] = False
         reject_empty_reasoning(record)
-    elif choice is not None or alternatives is not None or decided_by is not None:
-        raise _error("record", "choice, alternatives, and decided_by are decision-only fields")
+    elif choice is not None or alternatives is not None or decided_by is not None or not built:
+        raise _error(
+            "record", "choice, alternatives, decided_by and built are decision-only fields"
+        )
     # Validate the complete shape before append allocates the global ID.  The
     # temporary ID is never serialized and is replaced while holding the lock.
     if not record["id"]:
@@ -256,10 +261,14 @@ def validate_record(
             raise _error(record_id, "decision alternatives must be a list of non-empty strings")
         if not isinstance(record.get("decided_by", ""), str):
             raise _error(record_id, "decision decided_by must be a string")
+        if "built" in record and record["built"] is not False:
+            raise _error(record_id, "built must be false when present")
     elif "choice" in record or "alternatives" in record:
         raise _error(record_id, "choice and alternatives are decision-only fields")
     elif "decided_by" in record:
         raise _error(record_id, "decided_by is a decision-only field")
+    elif "built" in record:
+        raise _error(record_id, "built is a decision-only field")
     # legacy is the schema 1 migration's audit trail. Nothing reads it, so its
     # shape is checked once, by the migration that writes it, and a rebase
     # carries it through untouched: its mapped_* lists keep the ids the
@@ -468,6 +477,10 @@ def next_id(entries: list[dict[str, Any]], kind: str) -> str:
         if match and match.group(1) == letter:
             numbers.append(int(match.group(2)))
     return str(max(numbers, default=0) + 1)
+
+
+def is_unbuilt(entry: dict[str, Any]) -> bool:
+    return entry.get("kind") == "decision" and entry.get("built") is False
 
 
 def allocate_id(entries: list[dict[str, Any]], kind: str) -> str:
@@ -826,6 +839,8 @@ def append_many(
         written: list[dict[str, Any]] = []
         for record in records:
             candidate = _batch_refs(copy.deepcopy(record), written)
+            # Transient CLI marker: never a ledger field, so it goes before any validation.
+            stated = candidate.pop("built_stated", False)
             if candidate.get("kind") == corrections.KIND:
                 from_cli = not candidate.get("id")
                 if from_cli:
@@ -844,6 +859,13 @@ def append_many(
                 validate_record(candidate, previous=entries)
             else:
                 if not candidate.get("id"):
+                    if candidate.get("kind") == "decision" and not stated:
+                        superseded = [e for e in entries if e.get("id") in candidate["supersedes"]]
+                        if any(is_unbuilt(e) for e in superseded):
+                            raise _error(
+                                "record",
+                                "it supersedes an unbuilt decision; pass --built or --not-built",
+                            )
                     kind = candidate.get("kind") or ""
                     candidate["id"] = allocate_id(entries, kind)
                 validate_record(candidate, previous=entries)

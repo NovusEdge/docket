@@ -164,6 +164,17 @@ def main(argv: list[str] | None = None) -> int:
     dec.add_argument(
         "--decided-by", default="", help="who owns the decision, when not the recorder"
     )
+    built = dec.add_mutually_exclusive_group()
+    built.add_argument(
+        "--built",
+        action="store_true",
+        help="it supersedes an unbuilt decision and this one is built",
+    )
+    built.add_argument(
+        "--not-built",
+        action="store_true",
+        help="the decision is designed but not implemented yet",
+    )
     _add_shared_args(dec, "decision")
     dec.set_defaults(func=cmd_decision)
 

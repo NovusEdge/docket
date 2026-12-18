@@ -34,6 +34,7 @@ _BATCH_FIELDS = frozenset(
         "cost_if_wrong",
         "pinned",
         "decided_by",
+        "built",
     }
 )
 
@@ -119,6 +120,7 @@ def _append_cli(kind: str, args: argparse.Namespace) -> int:
                     "choice": args.choice,
                     "alternatives": args.alternative or [],
                     "decided_by": args.decided_by,
+                    "built": not args.not_built,
                 }
             )
         elif kind == "claim":
@@ -126,6 +128,8 @@ def _append_cli(kind: str, args: argparse.Namespace) -> int:
         stated = _apply_rules(kind, args.text, fields)
         entry = make_record(kind, args.text, **fields)
         entry["id"] = ""
+        if kind == "decision" and (args.built or args.not_built):
+            entry["built_stated"] = True
         entry = append(env.ledger_path(), entry, dry_run=args.dry_run)
     except (LedgerError, OSError, json.JSONDecodeError) as exc:
         print(str(exc), file=sys.stderr)
@@ -161,6 +165,8 @@ def _batch_record(line_number: int, value: Any) -> tuple[dict[str, Any], frozens
     except (LedgerError, TypeError) as exc:
         raise LedgerError(f"{where}: {str(exc).removeprefix('docket: ')}") from exc
     record["id"] = ""
+    if "built" in value:
+        record["built_stated"] = True
     return record, stated
 
 
