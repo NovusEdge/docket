@@ -7,7 +7,7 @@ something open.
 You do not need to record every step of a conversation. Keep the things another
 person or agent would need to understand before continuing the work.
 
-Record a decision a reviewer could reverse, not each fix that implements it. A fix the commit message explains gets no record of its own.
+Record a decision a reviewer could reverse, not each fix that implements it. A fix the commit message explains gets no record of its own. A batch carries one record per decision a reviewer could reverse, not one per fix.
 
 ## Choose a record type
 
@@ -68,7 +68,7 @@ Use `--decided-by` when you are recording a choice that someone else made.
 
 Four forms are refused, and the record is not written:
 
-- `--alternative` that only repeats the choice.
+- any `--alternative` that repeats the choice.
 - `--rationale` that restates the choice or the text.
 - a claim's or decision's text that ends in `?`; record the question with
   `docket question` and link it with `--answers` instead.

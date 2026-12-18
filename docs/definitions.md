@@ -351,7 +351,7 @@ These fields have empty defaults except `pinned`. Decisions also have:
 
 - `choice`: the selected option.
 - `alternatives`: options considered but not chosen; empty when there were none.
-  Recording refuses a list that only repeats the choice; a ledger written before
+  Recording refuses a list with any alternative that repeats the choice; a ledger written before
   that rule still reads, because validation on read checks structure alone.
 - `decided_by`: optional attribution of the commitment, separate from the
   recorder in `author`.

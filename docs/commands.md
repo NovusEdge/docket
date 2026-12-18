@@ -206,7 +206,7 @@ The projection adds derived fields. They are never stored in the ledger.
 | `scope:PATH` | a scope entry governs the file PATH, as `docket context --file` scores it |
 | `scope:DIR/` | a scope entry starts with `DIR/`, or governs the directory |
 | `is:pinned`, `is:corrected`, `is:retired`, `is:blocked` | the record is pinned, corrected, or retired, or is a blocked decision |
-| `is:unbuilt`, `is:conflicted` | the record is an adopted decision recorded as not built, or a question with more than one current answer |
+| `is:unbuilt`, `is:conflicted` | the record is an adopted decision recorded as not built, or a question with more than one current answer, and each of those answers |
 | `is:flagged`, `is:unsupported` | the record is a current accepted claim or adopted decision whose derived `support` is `flagged` or `unsupported` |
 | `author:A`, `branch:B` | the author or the branch contains the value |
 | `was:ID` | the record carried ID before a migration: its `migrated_from` or its schema 1 `legacy.source_id` is ID. Matches exactly, and a merge across the migration can leave two records with one old ID |
