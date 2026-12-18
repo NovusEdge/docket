@@ -140,12 +140,18 @@ function organicLayout(h: Hood): Laid {
       mx[b] -= (dx / d) * f; my[b] -= (dy / d) * f
     }
     // Math.sqrt, not Math.hypot: hypot is several times slower in V8 and this loop runs n² times a step.
-    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
-      const dx = x[j] - x[i], dy = y[j] - y[i], d = Math.sqrt(dx * dx + dy * dy) || 1
-      let f = Math.min(80_000 / (d * d), 30)
-      if (Math.abs(dx) < CARD.w + 30 && Math.abs(dy) < CARD.h + 30) f += 25
-      mx[i] -= (dx / d) * f; my[i] -= (dy / d) * f
-      mx[j] += (dx / d) * f; my[j] += (dy / d) * f
+    for (let i = 0; i < n; i++) {
+      const xi = x[i], yi = y[i]
+      let fxi = 0, fyi = 0
+      for (let j = i + 1; j < n; j++) {
+        const dx = x[j] - xi, dy = y[j] - yi, d2 = dx * dx + dy * dy, d = Math.sqrt(d2) || 1
+        let f = d2 > 0 ? Math.min(80_000 / d2, 30) : 30
+        if (Math.abs(dx) < CARD.w + 30 && Math.abs(dy) < CARD.h + 30) f += 25
+        const px = (dx / d) * f, py = (dy / d) * f
+        fxi -= px; fyi -= py
+        mx[j] += px; my[j] += py
+      }
+      mx[i] += fxi; my[i] += fyi
     }
     const cap = 40 * (1 - s / STEPS)
     // Index 0 is the root, which stays at the origin.
