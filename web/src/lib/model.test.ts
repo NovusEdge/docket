@@ -94,6 +94,12 @@ describe('problemsOf', () => {
     expect(problemsOf(rec('c2'))).toEqual([])
   })
 
+  test('a conflicted question and an unbuilt decision need attention', () => {
+    expect(problemsOf(rec('q3', { state: 'conflicted', conflict: ['c1', 'c2'] }))).toEqual(['conflicted'])
+    expect(problemsOf(rec('d5', { kind: 'decision', state: 'adopted', built: false }))).toEqual(['not built'])
+    expect(problemsOf(rec('d6', { kind: 'decision', state: 'adopted', built: true }))).toEqual([])
+  })
+
   test('a resolved question and an empty review list are fine', () => {
     expect(problemsOf(rec('q2', { state: 'resolved', review_owed: [] }))).toEqual([])
   })

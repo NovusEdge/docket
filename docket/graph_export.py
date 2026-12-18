@@ -172,6 +172,10 @@ def to_mermaid(
     if retired:
         lines.append("  classDef retired fill:#f3f3f3,stroke:#8a8a8a,color:#6a6a6a")
         lines.append(f"  class {','.join(retired)} retired")
+    conflicted = [str(e["id"]) for e in drawn if e.get("state") == "conflicted"]
+    if conflicted:
+        lines.append("  classDef conflicted stroke:#c00000,stroke-width:2px")
+        lines.append(f"  class {','.join(conflicted)} conflicted")
     for status, dashes in MERMAID_DASHES.items():
         marked = [str(e["id"]) for e in drawn if _support_mark(e) == status]
         if marked:
@@ -237,12 +241,13 @@ DOT_WRAP = 26
 def _dot_label(entry: Mapping[str, Any], detail: int) -> str:
     text = str(entry.get("text", "")).strip()
     ident = _dot_quote(str(entry["id"]))
+    suffix = " (not built)" if entry.get("built") is False else ""
     if detail <= 0 or not text:
-        return ident
+        return ident + suffix
     if len(text) > detail:
         text = text[: detail - 1].rstrip() + "..."
     # \n inside a DOT label is a line break, so the id sits above its text.
-    wrapped = textwrap.wrap(text, DOT_WRAP) or [text]
+    wrapped = textwrap.wrap(text + suffix, DOT_WRAP) or [text]
     return "\\n".join([ident, *(_dot_quote(line) for line in wrapped)])
 
 
@@ -288,6 +293,10 @@ def to_dot(
             attrs += ', style=filled, fillcolor="#f3f3f3", color="#8a8a8a", fontcolor="#6a6a6a"'
         elif mark := _support_mark(entry):
             attrs += f", style={DOT_BORDERS[mark]}"
+        if entry.get("state") == "conflicted":
+            attrs += ", color=red"
+        if reason := entry.get("retired_reason"):
+            attrs += f', tooltip="{_dot_quote("retired: " + str(reason))}"'
         is_focus = str(entry["id"]) == focus
         attrs += f', class="{_dot_classes(entry, is_focus)}"' + (
             ", penwidth=2.5" if is_focus else ""

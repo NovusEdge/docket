@@ -393,6 +393,25 @@ func TestTreeStartsOnTheFirstRowAndBlockedStyle(t *testing.T) {
 	}
 }
 
+func TestConflictedAndUnbuiltStates(t *testing.T) {
+	m := newModel(GraphData{Version: 2, Entries: []Entry{{ID: "q1", Kind: "question", State: "conflicted"}}}, true)
+	if m.stateStyle("conflicted").Render("s") != m.stateStyle("disputed").Render("s") {
+		t.Fatal("conflicted does not use the danger colour")
+	}
+	notBuilt := false
+	unbuilt := Entry{ID: "d1", Kind: "decision", State: "adopted", Built: &notBuilt}
+	if got := decisionCondition(unbuilt); got != "not built" {
+		t.Fatalf("decisionCondition = %q, want not built", got)
+	}
+	var b strings.Builder
+	if err := renderPlain(&b, GraphData{Version: 2, Entries: []Entry{unbuilt}}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(b.String(), "[decision: adopted, not built]") {
+		t.Fatalf("plain overview = %q", b.String())
+	}
+}
+
 func TestVimJumpsLandOnFirstAndLastRow(t *testing.T) {
 	m := NewModel(testData())
 	m, _ = updateModel(m, keyMsg('G'))

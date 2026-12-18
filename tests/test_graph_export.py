@@ -543,6 +543,34 @@ class MermaidRendersTests(unittest.TestCase):
         self.render(to_mermaid(entries, superseded=True))
 
 
+class LedgerModelStateTests(unittest.TestCase):
+    def records(self):
+        return [
+            entry("q1", "question", state="conflicted", conflict=["c2", "c3"]),
+            entry("c2", "claim", answers=["q1"], in_conflict=True),
+            entry("d4", "decision", supports=[["c2"]], built=False),
+            entry("c5", "claim", supports=[["c2"]], retired_reason="wrong premise"),
+        ]
+
+    def test_a_conflicted_question_gets_a_conflicted_class_in_mermaid(self):
+        out = to_mermaid(self.records())
+        self.assertIn("class q1 conflicted", out)
+        self.assertIn("classDef conflicted", out)
+
+    def test_a_conflicted_question_is_red_in_dot_and_keeps_its_shape(self):
+        line = next(x for x in to_dot(self.records()).splitlines() if x.startswith('  "q1"'))
+        self.assertIn("color=red", line)
+        self.assertIn("shape=hexagon", line)
+
+    def test_an_unbuilt_decision_label_ends_not_built_in_both_formats(self):
+        self.assertIn('d4 t (not built)"', to_mermaid(self.records()))
+        self.assertIn("t (not built)", to_dot(self.records()))
+
+    def test_a_line_retired_record_carries_its_reason_in_the_dot_tooltip(self):
+        line = next(x for x in to_dot(self.records()).splitlines() if x.startswith('  "c5"'))
+        self.assertIn('tooltip="retired: wrong premise"', line)
+
+
 class SupportMarkTests(unittest.TestCase):
     def records(self):
         return [

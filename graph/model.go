@@ -58,6 +58,9 @@ type Entry struct {
 	Branch        string     `json:"branch"`
 	Session       string     `json:"session"`
 	Pinned        bool       `json:"pinned"`
+	// Built is a pointer because the payload omits it on built decisions.
+	Built         *bool  `json:"built"`
+	RetiredReason string `json:"retired_reason"`
 }
 
 type Evidence struct {
@@ -414,8 +417,8 @@ func (m model) detailText(id string) string {
 			styleState = condition
 		}
 		fmt.Fprintf(&b, "  %s", m.paint(m.stateStyle(styleState), sanitize(stateLabel(effective))))
-		if decisionCondition(e) == "blocked" {
-			fmt.Fprintf(&b, "  %s", m.paint(m.stateStyle("blocked"), "blocked"))
+		if condition := decisionCondition(e); condition == "blocked" || condition == "not built" {
+			fmt.Fprintf(&b, "  %s", m.paint(m.stateStyle(condition), condition))
 		}
 	}
 
@@ -901,12 +904,12 @@ func (m model) View() tea.View {
 				}
 				label += "  " + state
 			}
-			if condition == "blocked" {
-				blocked := "blocked"
+			if condition == "blocked" || condition == "not built" {
+				tag := condition
 				if !selectedRow {
-					blocked = m.paint(m.stateStyle("blocked"), blocked)
+					tag = m.paint(m.stateStyle(condition), tag)
 				}
-				label += "  " + blocked
+				label += "  " + tag
 			}
 		}
 		if e.Question != "" {
@@ -1026,7 +1029,7 @@ func (m model) stateStyle(state string) lipgloss.Style {
 		return lipgloss.NewStyle().Foreground(lipgloss.Color("#D7A86E"))
 	case "blocked":
 		return lipgloss.NewStyle().Foreground(lipgloss.Color("#D97858"))
-	case "ruled-out", "ruled_out", "rejected", "disputed", "revoked", "retired":
+	case "ruled-out", "ruled_out", "rejected", "disputed", "conflicted", "revoked", "retired":
 		return lipgloss.NewStyle().Foreground(lipgloss.Color("#B56B6B"))
 	default:
 		return lipgloss.NewStyle().Foreground(lipgloss.Color("#9AA5B1"))
@@ -1085,6 +1088,9 @@ func overviewState(entry Entry) string {
 func decisionCondition(entry Entry) string {
 	if !strings.EqualFold(entry.Kind, "decision") || !strings.EqualFold(overviewState(entry), "adopted") {
 		return ""
+	}
+	if entry.Built != nil && !*entry.Built {
+		return "not built"
 	}
 	if entry.Applicable {
 		return "applicable"
