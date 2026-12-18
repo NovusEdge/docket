@@ -7,7 +7,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { GraphCanvas } from '@/graph/graph-canvas'
 import { buildCommands } from '@/lib/commands'
 import { explainEmpty, type EmptyState } from '@/lib/empty-state'
-import { attentionCount, buildIndex, kindCounts, matchesFilter, needsAttention, newestLinked, scopedRecords, visibleRecords, type DocketRecord, type LedgerIndex } from '@/lib/model'
+import { attentionCount, buildIndex, kindCounts, matchesFilter, needsAttention, defaultCentre, scopedRecords, visibleRecords, type DocketRecord, type LedgerIndex } from '@/lib/model'
 import { useTheme } from '@/lib/theme'
 import { dropMissing, parseState, writeState, type ViewState } from '@/lib/url-state'
 import { useLedger } from '@/lib/use-ledger'
@@ -51,7 +51,9 @@ export default function App() {
   const counts = useMemo(() => kindCounts(scoped), [scoped])
   const attention = useMemo(() => attentionCount(scoped), [scoped])
   // The graph needs a centre; without a selection it takes the newest record that has a link.
-  const root = state.selected ?? newestLinked(ix, rows)
+  const autoCentre = useRef<string | null>(null)
+  autoCentre.current = defaultCentre(autoCentre.current, ix, rows)
+  const root = state.selected ?? autoCentre.current
   const drawerId = state.view === 'graph' ? root : state.selected
 
   const patch = useCallback((p: Partial<ViewState>) => setState(s => ({ ...s, ...p })), [])

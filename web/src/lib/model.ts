@@ -66,6 +66,12 @@ export const otherEnd = (l: Link, id: string) => (l.from === id ? l.to : l.from)
  * The graph's centre when nothing is selected: the first of `rows` (newest first) linked to another
  * row. A link to a record the filters hide does not count, or the graph would open on a lone card.
  */
+/** The graph's centre when nothing is selected: the one already shown while it stays visible, so a poll never moves it. */
+export function defaultCentre(shown: string | null, ix: LedgerIndex, rows: DocketRecord[]): string | null {
+  if (shown && rows.some(r => r.id === shown)) return shown
+  return newestLinked(ix, rows)
+}
+
 export function newestLinked(ix: LedgerIndex, rows: DocketRecord[]): string | null {
   const shown = new Set(rows.map(r => r.id))
   return rows.find(r => neighbours(ix, r.id).some(l => shown.has(otherEnd(l, r.id))))?.id ?? null

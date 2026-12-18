@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { attentionCount, attentionMarks, buildIndex, chipsFor, needsAttention, matchesFilter, kindCounts, inLinks, linkCount, newestLinked, outLinks, problemsOf, scopedRecords, visibleRecords, type DocketRecord } from './model'
+import { attentionCount, attentionMarks, buildIndex, chipsFor, defaultCentre, needsAttention, matchesFilter, kindCounts, inLinks, linkCount, newestLinked, outLinks, problemsOf, scopedRecords, visibleRecords, type DocketRecord } from './model'
 
 const rec = (id: string, extra: Partial<DocketRecord> = {}): DocketRecord => ({
   id, kind: id.startsWith('c') ? 'claim' : id.startsWith('q') ? 'question' : 'decision',
@@ -55,6 +55,18 @@ describe('newestLinked', () => {
   })
   test('a link to a record the filters hide does not count', () => {
     expect(newestLinked(ix, [rec('d2'), rec('d1')])).toBeNull()
+  })
+})
+
+describe('defaultCentre', () => {
+  test('a poll that adds a newer linked record keeps the centre already shown', () => {
+    const ix = buildIndex([rec('c1'), rec('d1', { supports: [['c1']] }), rec('d9', { supports: [['c1']] })])
+    expect(defaultCentre('d1', ix, [rec('d9'), rec('d1'), rec('c1')])).toBe('d1')
+  })
+  test('picks the newest linked record when the old centre is filtered out', () => {
+    const ix = buildIndex([rec('c1'), rec('d1', { supports: [['c1']] }), rec('d9', { supports: [['c1']] })])
+    expect(defaultCentre('d1', ix, [rec('d9'), rec('c1')])).toBe('d9')
+    expect(defaultCentre(null, ix, [rec('d9'), rec('d1'), rec('c1')])).toBe('d9')
   })
 })
 

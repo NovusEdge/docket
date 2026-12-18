@@ -115,7 +115,9 @@ export function GraphCanvas({ ix, rows, root, hops, layout, route, fresh, drawer
       setExporting(true)
       // Two frames: one for React to render full-detail cards, one for the browser to paint them.
       requestAnimationFrame(() => requestAnimationFrame(() => {
-        void exportGraph(format, layoutBounds(placed.laid)).finally(() => setExporting(false))
+        exportGraph(format, layoutBounds(placed.laid))
+          .catch(err => console.error('docket: graph export failed', err))
+          .finally(() => setExporting(false))
       }))
     }
     return () => { exportRef.current = null }
