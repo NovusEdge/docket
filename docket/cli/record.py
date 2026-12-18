@@ -1,9 +1,11 @@
 import argparse
 import json
+import re
 import sys
 from typing import Any
 
-from docket import env
+from docket import corrections, env, retirements, reviews
+from docket.cli.correct import corrections_fields
 from docket.ledger import LedgerError, append, append_many, make_record, reasoning_hints
 from docket.recording import (
     check_headline,
@@ -37,6 +39,14 @@ _BATCH_FIELDS = frozenset(
         "built",
     }
 )
+
+# Event lines take no id and no transient markers: append_many allocates ids,
+# and `expand` is the private marker `docket resolve` uses.
+_EVENT_FIELDS = {
+    corrections.KIND: frozenset({"kind", "corrects", "fields", "reason"}),
+    reviews.KIND: frozenset({"kind", "reviews", "note"}),
+    retirements.KIND: frozenset({"kind", "retires", "reason"}),
+}
 
 
 def _ids(values: list[str] | None) -> list[str]:
@@ -84,6 +94,18 @@ def _apply_rules(kind: str, text: Any, fields: dict[str, Any]) -> frozenset[str]
     return frozenset(name for name, ok in (("scope", scope_stated), ("cost", cost_stated)) if ok)
 
 
+def _summary(entry: dict[str, Any]) -> str:
+    match entry["kind"]:
+        case corrections.KIND:
+            return f"corrects {entry['corrects']}"
+        case reviews.KIND:
+            pairs = ", ".join(f"{ground} -> {head}" for ground, head in entry["grounds"].items())
+            return f"reviews {entry['reviews']}: {pairs}"
+        case retirements.KIND:
+            return f"retires {entry['retires']}"
+    return f"{entry['state']}  {entry['text']}"
+
+
 def _report(
     entries: list[dict[str, Any]], stated: list[frozenset[str]], *, as_json: bool, dry_run: bool
 ) -> None:
@@ -91,7 +113,9 @@ def _report(
         if as_json or dry_run:
             print(json.dumps(entry, ensure_ascii=False))
         else:
-            print(f"{entry['id']}  {entry['state']}  {entry['text']}")
+            print(f"{entry['id']}  {_summary(entry)}")
+        if entry["kind"] not in ("claim", "decision", "question"):
+            continue
         # Hints go to stderr so a caller piping the record line is unaffected.
         for hint in reasoning_hints(entry, given):
             print(f"docket: {entry['id']}: {hint}", file=sys.stderr)
@@ -138,12 +162,60 @@ def _append_cli(kind: str, args: argparse.Namespace) -> int:
     return 0
 
 
-def _batch_record(line_number: int, value: Any) -> tuple[dict[str, Any], frozenset[str]]:
+def _batch_event(
+    where: str, value: dict[str, Any], earlier_kinds: list[str]
+) -> tuple[dict[str, Any], frozenset[str]]:
+    keys = _EVENT_FIELDS[value["kind"]]
+    unknown = sorted(set(value) - keys)
+    if unknown:
+        raise LedgerError(f"{where}: unknown field(s): {', '.join(unknown)}")
+    try:
+        match value["kind"]:
+            case corrections.KIND:
+                fields = value.get("fields")
+                if not isinstance(fields, dict) or not fields:
+                    raise LedgerError("docket: a correction needs a non-empty fields object")
+                target = str(value.get("corrects", ""))
+                kind = _target_kind(target, earlier_kinds)
+                line = corrections.make(
+                    target,
+                    corrections_fields(kind, fields),
+                    reason=value.get("reason", ""),
+                    **_provenance(),
+                )
+            case reviews.KIND:
+                line = reviews.make(
+                    str(value.get("reviews", "")), note=value.get("note", ""), **_provenance()
+                )
+            case _:
+                line = retirements.make(
+                    str(value.get("retires", "")), value.get("reason", ""), **_provenance()
+                )
+    except LedgerError as exc:
+        raise LedgerError(f"{where}: {str(exc).removeprefix('docket: ')}") from exc
+    return line, frozenset()
+
+
+def _target_kind(target: str, earlier_kinds: list[str]) -> str:
+    """The record kind a correction's target names; "" when a batch reference is out of range."""
+    if match := re.fullmatch(r"@(\d+)", target):
+        index = int(match.group(1))
+        return earlier_kinds[index - 1] if 0 < index <= len(earlier_kinds) else ""
+    return {"c": "claim", "d": "decision", "q": "question"}.get(target[:1], "")
+
+
+def _batch_record(
+    line_number: int, value: Any, earlier_kinds: list[str] | None = None
+) -> tuple[dict[str, Any], frozenset[str]]:
     from docket.ledger import parse_evidence
 
     where = f"docket: line {line_number}"
     if not isinstance(value, dict):
         raise LedgerError(f"{where}: each line must be a JSON object")
+    if value.get("kind") in _EVENT_FIELDS:
+        return _batch_event(where, value, earlier_kinds or [])
+    if "built" in value and not isinstance(value["built"], bool):
+        raise LedgerError(f"{where}: built must be true or false")
     try:
         value = normalize_batch_line(value)
     except LedgerError as exc:
@@ -177,7 +249,7 @@ def cmd_record(args: argparse.Namespace) -> int:
         else:
             with open(args.file, encoding="utf-8") as handle:
                 text = handle.read()
-        records, stated = [], []
+        records, stated, kinds = [], [], []
         for number, line in enumerate(text.split("\n"), 1):
             if not line.strip():
                 continue
@@ -185,8 +257,9 @@ def cmd_record(args: argparse.Namespace) -> int:
                 value = json.loads(line)
             except json.JSONDecodeError as exc:
                 raise LedgerError(f"docket: line {number}: invalid JSON: {exc.msg}") from exc
-            record, given = _batch_record(number, value)
+            record, given = _batch_record(number, value, kinds)
             records.append(record)
+            kinds.append(record["kind"])
             stated.append(given)
         if not records:
             raise LedgerError("docket: record: no records in the input")

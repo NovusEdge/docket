@@ -842,6 +842,54 @@ def _batch_refs(record: dict[str, Any], written: list[dict[str, Any]]) -> dict[s
     return record
 
 
+def _validated_batch_line(
+    entries: list[dict[str, Any]], written: list[dict[str, Any]], record: dict[str, Any]
+) -> dict[str, Any]:
+    """``record`` numbered and checked against ``entries``, ready to append."""
+    candidate = _batch_refs(copy.deepcopy(record), written)
+    # Transient CLI marker: never a ledger field, so it goes before any validation.
+    stated = candidate.pop("built_stated", False)
+    if candidate.get("kind") == corrections.KIND:
+        from_cli = not candidate.get("id")
+        if from_cli:
+            candidate["id"] = corrections.allocate(entries, str(candidate.get("corrects", "")))
+        validate_record(candidate, previous=entries)
+        if from_cli:
+            corrections.refuse(entries, candidate)
+    elif candidate.get("kind") == reviews.KIND:
+        if not candidate.get("id"):
+            candidate["id"] = reviews.allocate(entries, str(candidate.get("reviews", "")))
+            # Grounds are what the record owes under this lock, not what
+            # the caller saw before it.
+            reviews.refuse(entries, candidate)
+        validate_record(candidate, previous=entries)
+    elif candidate.get("kind") == retirements.KIND:
+        if not candidate.get("id"):
+            candidate["id"] = retirements.allocate(entries, str(candidate.get("retires", "")))
+            retirements.refuse(entries, candidate)
+        validate_record(candidate, previous=entries)
+    else:
+        if not candidate.get("id"):
+            # Superseding a line-retired record stays allowed: it is the undo path.
+            line_retired = {
+                e["retires"] for e in entries if e.get("kind") == retirements.KIND
+            } - {t for e in entries for t in e.get("supersedes", [])}
+            cited = {r for g in candidate.get("supports", []) for r in g}
+            cited |= set(candidate.get("depends_on", [])) | set(candidate.get("answers", []))
+            if retired_refs := sorted(cited & line_retired):
+                raise _error("record", f"{retired_refs[0]} is retired; cite its successor or nothing")
+            if candidate.get("kind") == "decision" and not stated:
+                superseded = [e for e in entries if e.get("id") in candidate["supersedes"]]
+                if any(is_unbuilt(e) for e in superseded):
+                    raise _error(
+                        "record", "it supersedes an unbuilt decision; pass --built or --not-built"
+                    )
+            kind = candidate.get("kind") or ""
+            candidate["id"] = allocate_id(entries, kind)
+        validate_record(candidate, previous=entries)
+    return candidate
+
+
 def append_many(
     path: Path | str, records: list[dict[str, Any]], *, dry_run: bool = False
 ) -> list[dict[str, Any]]:
@@ -866,53 +914,13 @@ def append_many(
                 expanded.extend(retirements.expand(entries, record))
             else:
                 expanded.append(record)
-        for record in expanded:
-            candidate = _batch_refs(copy.deepcopy(record), written)
-            # Transient CLI marker: never a ledger field, so it goes before any validation.
-            stated = candidate.pop("built_stated", False)
-            if candidate.get("kind") == corrections.KIND:
-                from_cli = not candidate.get("id")
-                if from_cli:
-                    candidate["id"] = corrections.allocate(
-                        entries, str(candidate.get("corrects", ""))
-                    )
-                validate_record(candidate, previous=entries)
-                if from_cli:
-                    corrections.refuse(entries, candidate)
-            elif candidate.get("kind") == reviews.KIND:
-                if not candidate.get("id"):
-                    candidate["id"] = reviews.allocate(entries, str(candidate.get("reviews", "")))
-                    # Grounds are what the record owes under this lock, not what
-                    # the caller saw before it.
-                    reviews.refuse(entries, candidate)
-                validate_record(candidate, previous=entries)
-            elif candidate.get("kind") == retirements.KIND:
-                if not candidate.get("id"):
-                    candidate["id"] = retirements.allocate(entries, str(candidate.get("retires", "")))
-                    retirements.refuse(entries, candidate)
-                validate_record(candidate, previous=entries)
-            else:
-                if not candidate.get("id"):
-                    # Superseding a line-retired record stays allowed: it is the undo path.
-                    line_retired = {
-                        e["retires"] for e in entries if e.get("kind") == retirements.KIND
-                    } - {t for e in entries for t in e.get("supersedes", [])}
-                    cited = {r for g in candidate.get("supports", []) for r in g}
-                    cited |= set(candidate.get("depends_on", [])) | set(candidate.get("answers", []))
-                    if retired_refs := sorted(cited & line_retired):
-                        raise _error(
-                            "record", f"{retired_refs[0]} is retired; cite its successor or nothing"
-                        )
-                    if candidate.get("kind") == "decision" and not stated:
-                        superseded = [e for e in entries if e.get("id") in candidate["supersedes"]]
-                        if any(is_unbuilt(e) for e in superseded):
-                            raise _error(
-                                "record",
-                                "it supersedes an unbuilt decision; pass --built or --not-built",
-                            )
-                    kind = candidate.get("kind") or ""
-                    candidate["id"] = allocate_id(entries, kind)
-                validate_record(candidate, previous=entries)
+        for number, record in enumerate(expanded, 1):
+            try:
+                candidate = _validated_batch_line(entries, written, record)
+            except LedgerError as exc:
+                if len(records) == 1:
+                    raise
+                raise LedgerError(f"docket: line {number}: {str(exc).removeprefix('docket: ')}") from exc
             entries.append(candidate)
             written.append(candidate)
         if dry_run:

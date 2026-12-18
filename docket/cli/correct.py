@@ -1,5 +1,6 @@
 import argparse
 import sys
+from typing import Any
 
 from docket import corrections, env
 from docket.ledger import ID_RE, LedgerError, append, parse_evidence
@@ -20,22 +21,40 @@ CLEARABLE = ("scope", "evidence", "alternatives")
 CLEAR_FLAGS = {"scope": "--scope", "evidence": "--evidence", "alternatives": "--alternative"}
 
 
+def corrections_fields(target_kind: str, values: dict[str, Any]) -> dict[str, Any]:
+    """The CLI-side rules for a correction's fields, shared by `docket correct` and batches.
+
+    ``target_kind`` is "" when the target is a batch reference whose kind is
+    not known yet; the headline check is skipped then.
+    """
+    fields = dict(values)
+    if isinstance(fields.get("text"), str) and target_kind:
+        check_headline(target_kind, fields["text"])
+    if fields.get("scope"):
+        fields["scope"], _ = resolve_scope(fields["scope"])
+    if "cost_if_wrong" in fields:
+        fields["cost_if_wrong"], _ = resolve_cost(fields["cost_if_wrong"])
+    if isinstance(fields.get("evidence"), list):
+        fields["evidence"] = [
+            parse_evidence(item) if isinstance(item, str) else item for item in fields["evidence"]
+        ]
+    return fields
+
+
 def _fields(args: argparse.Namespace) -> dict:
     fields: dict = {}
     if args.text is not None:
-        kind = {"c": "claim", "d": "decision", "q": "question"}[args.id[0]]
-        check_headline(kind, args.text)
         fields["text"] = args.text
     if args.rationale is not None:
         fields["rationale"] = args.rationale
     if args.scope:
-        fields["scope"], _ = resolve_scope(args.scope)
+        fields["scope"] = args.scope
     if args.evidence:
-        fields["evidence"] = [parse_evidence(item) for item in args.evidence]
+        fields["evidence"] = args.evidence
     if args.revisit is not None:
         fields["revisit"] = args.revisit
     if args.cost is not None:
-        fields["cost_if_wrong"], _ = resolve_cost(args.cost)
+        fields["cost_if_wrong"] = args.cost
     if args.pin:
         fields["pinned"] = True
     if args.unpin:
@@ -46,6 +65,7 @@ def _fields(args: argparse.Namespace) -> dict:
         fields["decided_by"] = args.decided_by
     if args.supersede_reason is not None:
         fields["supersede_reason"] = args.supersede_reason
+    fields = corrections_fields({"c": "claim", "d": "decision", "q": "question"}[args.id[0]], fields)
     for name in args.clear:
         if name in fields:
             raise LedgerError(f"docket: --clear {name} and {CLEAR_FLAGS[name]} conflict")

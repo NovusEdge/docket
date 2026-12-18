@@ -1276,5 +1276,109 @@ class FeatureSkillTests(unittest.TestCase):
         )
 
 
+class BatchEventLineTests(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.root = Path(self._tmp.name)
+        (self.root / ".git").mkdir()
+        (self.root / ".docket").mkdir()
+        (self.root / ".docket" / "ledger.jsonl").touch()
+        self.assertEqual(
+            run(self.root, "claim", "Writes are always durable.", "--state", "accepted", "--scope", ".").returncode, 0
+        )
+        made = run(
+            self.root, "claim", "Reads are always fast.", "--state", "accepted", "--supports", "c1", "--scope", "."
+        )
+        self.assertEqual(made.returncode, 0, made.stderr)
+        self.ledger = self.root / ".docket" / "ledger.jsonl"
+
+    def record_batch(self, *lines):
+        env = dict(os.environ)
+        env["DOCKET_HOME"] = str(self.root / "global")
+        env["DOCKET_AUTHOR"] = "test"
+        env["DOCKET_NO_UPDATE_CHECK"] = "1"
+        env["XDG_STATE_HOME"] = str(self.root / "state")
+        result = subprocess.run(
+            [sys.executable, DOCKET, "record", "-"],
+            cwd=self.root,
+            env=env,
+            input="\n".join(json.dumps(line) for line in lines),
+            capture_output=True,
+            text=True,
+        )
+        return result.returncode, result.stdout, result.stderr
+
+    def test_a_batch_mixes_records_and_event_lines(self):
+        code, out, err = self.record_batch(
+            {"kind": "claim", "text": "Docket reads are fast.", "state": "accepted",
+             "supersedes": ["c1"], "supersede_reason": "restate", "scope": ["."], "cost_if_wrong": "none"},
+            {"kind": "retirement", "retires": "c2", "reason": "Redundant with @1."},
+            {"kind": "correction", "corrects": "@1", "fields": {"rationale": "Measured."}, "reason": "Add why."},
+        )
+        self.assertEqual(code, 0, err)
+        self.assertIn("c2.x1  retires c2", out)
+        self.assertIn("c3.1  corrects c3", out)
+        self.assertNotIn("Traceback", err)
+
+    def test_an_id_on_a_batch_line_is_refused(self):
+        code, _, err = self.record_batch(
+            {"kind": "retirement", "id": "c2.x1", "retires": "c2", "reason": "R."}
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("line 1: unknown field(s): id", err)
+
+    def test_the_expand_marker_is_not_a_batch_field(self):
+        code, _, err = self.record_batch(
+            {"kind": "retirement", "retires": "c2", "reason": "R.", "expand": True}
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("line 1: unknown field(s): expand", err)
+
+    def test_a_failing_event_line_writes_nothing(self):
+        before = self.ledger.read_text()
+        code, _, err = self.record_batch(
+            {"kind": "claim", "text": "Docket reads are fast.", "scope": ["."], "cost_if_wrong": "none"},
+            {"kind": "review", "reviews": "c2", "note": "Nothing is owed yet."},
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("line 2", err)
+        self.assertIn("nothing to review", err)
+        self.assertEqual(self.ledger.read_text(), before)
+
+    def test_a_review_after_its_flagging_line_succeeds(self):
+        code, out, err = self.record_batch(
+            {"kind": "retirement", "retires": "c1", "reason": "In the code."},
+            {"kind": "review", "reviews": "c2", "note": "Still stands."},
+        )
+        self.assertEqual(code, 0, err)
+        self.assertIn("c2.r1", out)
+
+    def test_a_second_review_of_one_record_fails_the_batch(self):
+        code, _, err = self.record_batch(
+            {"kind": "retirement", "retires": "c1", "reason": "In the code."},
+            {"kind": "review", "reviews": "c2", "note": "Still stands."},
+            {"kind": "review", "reviews": "c2", "note": "Again."},
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("line 3", err)
+
+    def test_a_correction_goes_through_the_headline_rule(self):
+        code, _, err = self.record_batch(
+            {"kind": "correction", "corrects": "c1", "fields": {"text": "Too short."}, "reason": "x"}
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("line 1", err)
+        self.assertIn("words", err)
+
+    def test_a_non_boolean_built_is_refused(self):
+        code, _, err = self.record_batch(
+            {"kind": "decision", "text": "Docket subsumes dominated sets.", "choice": "x",
+             "built": "no", "scope": ["."], "cost_if_wrong": "none"}
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("line 1: built must be true or false", err)
+
+
 if __name__ == "__main__":
     unittest.main()
