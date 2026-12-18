@@ -237,7 +237,7 @@ line remains in the current view. These dimensions are independent.
 | Type | Representation | Recorded states |
 | --- | --- | --- |
 | **Claim** | A proposition in `text` | `unassessed`, `accepted`, `disputed`, `rejected` |
-| **Decision** | A commitment in `text`, with a required `choice` and the `alternatives` considered | `adopted`, `revoked` |
+| **Decision** | A commitment in `text`, with a required `choice` and the `alternatives` considered. An optional `built: false` marks one that is designed but not implemented | `adopted`, `revoked` |
 | **Question** | An unresolved inquiry in `text` | `open` |
 
 Acceptance is a workflow judgment. It does not establish truth, validate its
@@ -256,7 +256,7 @@ recorded state remain unchanged.
 when another record supersedes that line.
 
 **Effective state.** The state shown by a derived view. Question resolution can
-change this value from `open` to `resolved`; the original value remains in
+change this value from `open` to `resolved`, or to `conflicted` when more than one current answer resolves it; the original value remains in
 `recorded_state`. Retirement and decision applicability appear in separate
 fields: `retired_by`, `applicable`, and `blocked_by`. An adopted decision with an
 unavailable prerequisite stays `adopted` and becomes blocked, preventing it from
@@ -288,6 +288,12 @@ A flag inherited from a ground that is itself flagged (`because: flagged`) or bl
 A prerequisite cycle created by forward resolution blocks the decision (least fixed point), unlike a `supports` cycle, which is flagged `circular`.
 
 A missing reason reads as `revise`, so omitting it costs a review flag and never hides one. Use `docket correct` instead when the record's id should stay and nothing but a correctable field changes. The Lean proofs check these three outcomes and show that they reduce to the plain retention rule when nothing is superseded.
+
+**Unbuilt decision.** A decision recorded with `built: false` is adopted but not yet implemented. It is still a commitment: it stays applicable and still answers its question. Views show it as "adopted, not built", and `docket list --where is:unbuilt` selects it. A decision that supersedes an unbuilt one must say `--built` or `--not-built`, and a restatement that passes `--built` is how a decision becomes built. The field is not a state and cannot be corrected.
+
+**Retirement.** `docket retire ID --reason TEXT` appends a retire line that removes a record from the current view without superseding it. It affects visibility only: a citer through `supports` or `depends_on` keeps the ground under the target's recorded state and is flagged for review with `because: retired`, and an `answers` link does not flag. A review of that flag pins the retire line's id, so an earlier review of the target's chain does not waive it. A retired record passes no inherited flag on to its citers, because no list shows a retired record as flagged and such a flag could never be cleared. A retired answer stops resolving its question. Supersession wins in both orders: a retire line for an already superseded record is ignored, and a record may supersede a retired one, which is also how a mistaken retirement is undone. Withdrawing a ground is a superseding record with reason `reverse`, not a retirement.
+
+**Conflict.** A current question is `conflicted` when more than one current, applicable record answers it. It is derived on read and never stored, and no write is refused for adding a second answer. A conflict is like a git merge conflict: it appears where two lines of work meet, and someone resolves it explicitly. It is not a review flag and does not reach citers; only `docket resolve QUESTION --keep ID` clears it, by retiring every other answer. `docket check` prints conflicts as warnings and still exits 0.
 
 ### Applicability and action gates
 

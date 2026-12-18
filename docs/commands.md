@@ -32,6 +32,8 @@ Ledger commands use the file that `docket where` reports. Run
 | `--choice C` | decision | The choice made. Required. |
 | `--alternative A` | decision | An option considered but not chosen |
 | `--decided-by WHO` | decision | Who made the decision |
+| `--not-built` | decision | The decision is designed but not implemented yet |
+| `--built` | decision | Required, or `--not-built`, when superseding an unbuilt decision; this one is built |
 | `--state S` | claim, decision | `unassessed`, `accepted`, `disputed`, `rejected` for a claim; `adopted` or `revoked` for a decision |
 | `--scope GLOB` | all | Files the record applies to. Required for claims and decisions; `.` means the whole repository. A comma list is split into entries. |
 | `--rationale TEXT` | all | The reason for the claim, decision, or question |
@@ -53,7 +55,9 @@ A claim or decision needs at least four words of text. Questions are exempt from
 
 `docket record [FILE] [--dry-run] [--json]`
 
-Append a batch of records from JSONL, one record per line, read from FILE or stdin. Each line holds a record's own fields: `kind`, `text`, and any of `state`, `choice`, `alternatives`, `scope`, `rationale`, `supports`, `depends_on`, `answers`, `supersedes`, `supersede_reason`, `evidence`, `revisit`, `cost_if_wrong`, `pinned`, `decided_by`. A line may also use `cost`, `alternative` and `pin`, a string for any list field, a comma string for ID lists and `supports`, and one object for `evidence`; a line that gives both an alias and its stored name is refused. An ID written `@N` names the Nth record of the batch, counted from 1. Every line is validated before any is written, so one bad line writes nothing.
+Append a batch of records from JSONL, one record per line, read from FILE or stdin. Each line holds a record's own fields: `kind`, `text`, and any of `state`, `choice`, `alternatives`, `scope`, `rationale`, `supports`, `depends_on`, `answers`, `supersedes`, `supersede_reason`, `evidence`, `revisit`, `cost_if_wrong`, `pinned`, `decided_by`, and `built` (a boolean). A line may also use `cost`, `alternative` and `pin`, a string for any list field, a comma string for ID lists and `supports`, and one object for `evidence`; a line that gives both an alias and its stored name is refused. An ID written `@N` names the Nth record of the batch, counted from 1. Every line is validated before any is written, so one bad line writes nothing.
+
+A batch may also carry correction, review and retirement lines, applied in order, so a cleanup lands in one all-or-nothing append. These lines go through the same validation as `docket correct`, `docket review` and `docket retire`. A line that carries an `id` is refused, a review must come after the line that creates its flag, and a failure names the line number.
 
 ```jsonl
 {"kind": "question", "text": "Which cache should we use?"}
@@ -91,6 +95,14 @@ show ID.N` prints one correction with the values it replaced.
 `docket review ID [--note TEXT]`
 
 Record that you checked a claim or decision whose grounds changed. It appends a review line pinning each of the record's own revised, unassessed, disputed or circular grounds to that ground's current head. A flag inherited from a flagged or blocked ground is not pinned; it clears by reviewing or fixing that ground, so review the frontier first. The command refuses with "nothing to review" when no ground is owed, and with "its flags come from ..." when only inherited flags remain. A later revision of the same chain raises the flag again. See [review lines](ledger.md#review-lines).
+
+`docket retire ID --reason TEXT`
+
+Take a record out of the current view without superseding it. The reason is required. The command prints the current records that cite the target and the questions it stops answering. It refuses a record that is already retired or superseded. See [retirement](definitions.md#recorded-state-effective-state-and-currentness).
+
+`docket resolve QUESTION --keep ID`
+
+Resolve a `conflicted` question. ID must be a current answer to it; every other current answer is retired with the reason "conflict on QUESTION resolved for ID", in one append. To merge two answers, record a new answer that supersedes the same-kind ones, then run `resolve --keep` on it to retire the answers of the other kind.
 
 ## Reading
 
@@ -194,6 +206,7 @@ The projection adds derived fields. They are never stored in the ledger.
 | `scope:PATH` | a scope entry governs the file PATH, as `docket context --file` scores it |
 | `scope:DIR/` | a scope entry starts with `DIR/`, or governs the directory |
 | `is:pinned`, `is:corrected`, `is:retired`, `is:blocked` | the record is pinned, corrected, or retired, or is a blocked decision |
+| `is:unbuilt`, `is:conflicted` | the record is an adopted decision recorded as not built, or a question with more than one current answer |
 | `is:flagged`, `is:unsupported` | the record is a current accepted claim or adopted decision whose derived `support` is `flagged` or `unsupported` |
 | `author:A`, `branch:B` | the author or the branch contains the value |
 | `was:ID` | the record carried ID before a migration: its `migrated_from` or its schema 1 `legacy.source_id` is ID. Matches exactly, and a merge across the migration can leave two records with one old ID |
