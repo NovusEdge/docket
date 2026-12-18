@@ -7,6 +7,8 @@ something open.
 You do not need to record every step of a conversation. Keep the things another
 person or agent would need to understand before continuing the work.
 
+Record a decision a reviewer could reverse, not each fix that implements it. A fix the commit message explains gets no record of its own.
+
 ## Choose a record type
 
 | Use a… | When you want to say… |

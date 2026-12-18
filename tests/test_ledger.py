@@ -406,6 +406,24 @@ class ReasoningTests(unittest.TestCase):
                 with self.assertRaisesRegex(ledger.LedgerError, "an option the choice beat"):
                     self.decision(alternatives=alternatives)
 
+    def test_one_alternative_echoing_the_choice_is_refused(self):
+        with self.assertRaisesRegex(ledger.LedgerError, "alternatives must name an option"):
+            ledger.make_record(
+                "decision",
+                "Docket keeps one ledger file.",
+                choice="One file.",
+                alternatives=["One file.", "A SQLite database: git cannot merge it."],
+                author="test",
+            )
+
+    def test_migrated_records_with_echoed_alternatives_still_read(self):
+        record = ledger.make_record(
+            "decision", "Docket keeps one ledger file.", choice="One file.", author="test",
+            record_id="d1",
+        )
+        record["alternatives"] = ["One file."]
+        self.assertEqual(ledger.validate_entries([record])[0]["id"], "d1")
+
     def test_a_real_alternative_is_kept_and_the_choice_is_not_added(self):
         record = self.decision(alternatives=["SQLite"])
         self.assertEqual(record["alternatives"], ["SQLite"])

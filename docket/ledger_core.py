@@ -82,7 +82,7 @@ def reject_empty_reasoning(record: dict[str, Any], changed: frozenset[str] | Non
         touched("alternatives")
         and choice
         and alternatives
-        and all(item == choice for item in alternatives)
+        and any(item == choice for item in alternatives)
     ):
         raise error(
             "record",
