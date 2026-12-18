@@ -188,7 +188,7 @@ def _run_graph_viewer(
 
 
 def _state_glyph(state: str, glyphs: dict, use_color: bool) -> str:
-    g = glyphs["open"] if state == "open" else glyphs["bullet"]
+    g = glyphs["open"] if state in ("open", "conflicted") else glyphs["bullet"]
     return _c(_STATE_COLOR.get(state, _DIM), g, use_color)
 
 
@@ -197,7 +197,7 @@ def _label(info: dict, glyphs: dict, use_color: bool) -> tuple[str, int]:
     its printable width (ANSI codes have zero display width, so the width is
     computed from an uncoloured copy rather than len() on the coloured one)."""
     rest = f"{info['id']:<4}{info['state']:<11}"
-    plain_glyph = glyphs["open"] if info["state"] == "open" else glyphs["bullet"]
+    plain_glyph = glyphs["open"] if info["state"] in ("open", "conflicted") else glyphs["bullet"]
     plain = f"{plain_glyph} {rest}"
     colored = f"{_state_glyph(info['state'], glyphs, use_color)} {rest}"
     return colored, len(plain)

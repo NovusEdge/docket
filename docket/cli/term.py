@@ -50,6 +50,7 @@ _STATE_COLOR = {
     "accepted": "2",
     "adopted": "2",
     "resolved": "2",
+    "conflicted": "1",
     "rejected": "1",
     "revoked": "1",
     "disputed": "1",

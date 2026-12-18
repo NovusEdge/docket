@@ -20,7 +20,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
-from docket import corrections, retirements, reviews, support
+from docket import conflicts, corrections, retirements, reviews, support
 from docket.ledger_core import (
     KIND_LETTER,
     SCHEMA,
@@ -38,7 +38,7 @@ KINDS = ("claim", "decision", "question")
 STATES = {
     "claim": ("unassessed", "accepted", "disputed", "rejected"),
     "decision": ("adopted", "revoked"),
-    "question": ("open", "resolved"),
+    "question": ("open", "resolved", "conflicted"),
 }
 ID_RE = re.compile(r"([cdq])(0|[1-9][0-9]*)$")
 ID_TOKEN = re.compile(r"\b([cdq])(0|[1-9][0-9]*)\b")
@@ -626,6 +626,7 @@ def project(entries: list[dict[str, Any]], *, validated: bool = False) -> list[d
     retired = retired_by(entries)
     line_retired = retirements.effective(lines, retired)
     answers = resolved_by(entries, line_retired)
+    conflicted = conflicts.derive(entries, answers, lines, line_retired, retired)
     # Applicability keeps the supersession-only map: a line-retired prerequisite still holds.
     applicability, blocked = _decision_applicability(entries, retired)
     statuses = support.evaluate(
@@ -645,6 +646,12 @@ def project(entries: list[dict[str, Any]], *, validated: bool = False) -> list[d
         projected["recorded_state"] = entry["state"]
         if entry["kind"] == "question" and answers[entry["id"]]:
             projected["state"] = "resolved"
+        if entry["id"] in conflicted:
+            projected["state"] = "conflicted"
+            projected["conflict"] = list(conflicted[entry["id"]])
+        in_conflict = [q for q, ids in conflicted.items() if entry["id"] in ids]
+        if in_conflict:
+            projected["in_conflict"] = in_conflict
         line = line_retired.get(entry["id"])
         projected["retired_by"] = line["id"] if line else retired.get(entry["id"], "")
         if line:

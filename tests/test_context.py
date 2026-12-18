@@ -1232,5 +1232,42 @@ class ReadTimeIndexTests(unittest.TestCase):
             context._VERIFY_TRIAL = False
 
 
+class ConflictBriefingTests(unittest.TestCase):
+    def records(self, count):
+        out = [entry("q1", "question", "How are labels bounded?")]
+        out += [
+            entry(f"d{n}", "decision", f"Bound labels {n}", choice=f"c{n}", answers=("q1",))
+            for n in range(1, count + 1)
+        ]
+        return out
+
+    def test_the_footer_counts_conflicts(self):
+        text = build_context(projected(self.records(2)), ledger="repo")
+        self.assertIn("# conflicts: 1; docket list --where is:conflicted", text)
+
+    def test_the_footer_is_silent_without_a_conflict(self):
+        text = build_context(projected(self.records(1)), ledger="repo")
+        self.assertNotIn("# conflicts", text)
+
+    def test_the_delta_reports_a_question_that_became_conflicted(self):
+        raw = self.records(2)
+        delta = build_delta(
+            projected(raw), since="d1", baseline=projected(raw[:2]), raw=raw, ledger="repo"
+        )
+        self.assertIn("1 newly conflicted", delta)
+        self.assertIn("### q1 ", delta)
+
+    def test_the_delta_reports_an_open_question_that_was_retired(self):
+        raw = [entry("q1", "question", "How are labels bounded?"), entry("c2", "claim", "Other")]
+        line = retirements.make("q1", "Overtaken by events.", author="t")
+        line["id"] = "q1.x1"
+        delta = build_delta(
+            projected(raw + [line]), since="c2", baseline=projected(raw), raw=raw + [line],
+            ledger="repo",
+        )
+        self.assertIn("1 retired", delta)
+        self.assertIn("### q1 ", delta)
+
+
 if __name__ == "__main__":
     unittest.main()

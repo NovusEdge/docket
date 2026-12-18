@@ -116,6 +116,7 @@ def _footer(
     *,
     retired_count: int,
     owed_count: int = 0,
+    conflict_count: int = 0,
     no_match: bool,
     read_time: bool = False,
 ) -> str:
@@ -131,6 +132,8 @@ def _footer(
         lines.append(f"# Related records in index only: {related_count}; formulas remain complete.")
     if owed_count:
         lines.append(f"# owe review: {owed_count}; docket list --where is:flagged")
+    if conflict_count:
+        lines.append(f"# conflicts: {conflict_count}; docket list --where is:conflicted")
     # The measured set is the caller's own task matches plus their prerequisite
     # closure. The closure alone reads "covered" almost always, because a
     # blocking chain is admitted right after its root; the whole index reads

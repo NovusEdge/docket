@@ -87,6 +87,27 @@ def build_delta(
         and _id(item) not in corrected_ids
         and _id(item) not in changed_ids
     ]
+    was_conflicted = {_id(item) for item in baseline if item.get("conflict")}
+    was_open = {_id(item) for item in baseline if item.get("state") == "open"}
+    reported = changed_ids | {_id(item) for item in newly_flagged} | corrected_ids
+    newly_conflicted = [
+        item
+        for item in history
+        if at[_id(item)] <= cutoff
+        and item.get("conflict")
+        and _id(item) not in was_conflicted
+        and _id(item) not in reported
+    ]
+    retired_open = [
+        item
+        for item in history
+        if at[_id(item)] <= cutoff
+        and item.get("kind") == "question"
+        and item.get("retired_by")
+        and item.get("retired_reason")
+        and _id(item) in was_open
+        and _id(item) not in reported
+    ]
     latest = _id(lines[-1]) if lines else ""
     revision = _revision(history)
     head = (
@@ -95,13 +116,14 @@ def build_delta(
                 f"# docket: {_clip_metadata(ledger or 'ledger', 180)} | revision: {revision}"
                 f" | latest: {latest}@{revision} | since: {since}",
                 f"# changed: {len(added)} added, {len(corrected)} corrected, "
-                f"{len(changed)} no longer available, {len(newly_flagged)} newly owe review.",
+                f"{len(changed)} no longer available, {len(newly_flagged)} newly owe review, "
+                f"{len(newly_conflicted)} newly conflicted, {len(retired_open)} retired.",
             ]
         )
         + "\n\n"
     )
     blocks: list[str] = []
-    for item in added + corrected + changed + newly_flagged:
+    for item in added + corrected + changed + newly_flagged + newly_conflicted + retired_open:
         block = _render_record(item, "changed", "", by_id)
         if len(head) + len("\n\n".join(blocks + [block])) > limit:
             block = _index_line(item, cfg["index"]["detail_min"])

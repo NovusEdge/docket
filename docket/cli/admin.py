@@ -19,6 +19,7 @@ from docket.ledger import (
     SchemaTooOld,
     _ledger_lock,
     append,
+    project,
     rebind,
     stale_keys,
     validate_record,
@@ -275,6 +276,12 @@ def cmd_check(args: argparse.Namespace) -> int:
         if review_lines:
             summary += f" and {review_lines} review{'s' if review_lines != 1 else ''}"
         print(f"docket: {path} reads cleanly, {summary}")
+        # Warnings only: `just release` runs check under set -e, and a conflict
+        # is resolved with docket resolve, not by repairing the file.
+        for item in project(env.read(path, lock=False), validated=True):
+            if item.get("conflict"):
+                ids = item["conflict"]
+                print(f"warning: {item['id']} has {len(ids)} current answers: {', '.join(ids)}")
     else:
         print(f"docket: {path} has {len(faults)} fault{'s' if len(faults) != 1 else ''}")
         for fault in faults:

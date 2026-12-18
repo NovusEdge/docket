@@ -20,7 +20,7 @@ from docket.context_model import _list, _normalize_path, scope_strength
 from docket.ledger import KINDS, STATES
 
 FIELDS = ("after", "author", "before", "branch", "is", "kind", "scope", "state", "was")
-IS_VALUES = ("blocked", "corrected", "flagged", "pinned", "retired", "unbuilt", "unsupported")
+IS_VALUES = ("blocked", "conflicted", "corrected", "flagged", "pinned", "retired", "unbuilt", "unsupported")
 STATE_VALUES = tuple(sorted({state for values in STATES.values() for state in values}))
 _TEXT_KEYS = ("id", "text", "choice", "rationale")
 _FIELD_RE = re.compile(r"[A-Za-z]+")
@@ -194,6 +194,8 @@ def _is(value: str, entry: Mapping[str, Any]) -> bool:
         return support.surfaced(entry, value)
     if value == "pinned":
         return bool(entry.get("pinned"))
+    if value == "conflicted":
+        return bool(entry.get("conflict") or entry.get("in_conflict"))
     if value == "corrected":
         return bool(entry.get("corrections"))
     if value == "retired":
