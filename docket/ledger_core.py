@@ -17,6 +17,8 @@ CORRECTION_KIND = "correction"
 REVIEW_KIND = "review"
 CORRECTION_RE = re.compile(r"([cdq](?:0|[1-9][0-9]*))\.([1-9][0-9]*)")
 REVIEW_RE = re.compile(r"([cdq](?:0|[1-9][0-9]*))\.r([1-9][0-9]*)")
+RETIREMENT_KIND = "retirement"
+RETIREMENT_RE = re.compile(r"([cdq](?:0|[1-9][0-9]*))\.x([1-9][0-9]*)")
 
 
 class LedgerError(ValueError):
@@ -141,7 +143,7 @@ class Prefix:
     that validates in order updates one of these instead.
     """
 
-    __slots__ = ("by_id", "max_number", "retired", "corrections", "reviews")
+    __slots__ = ("by_id", "max_number", "retired", "corrections", "reviews", "retirements", "retire_counts")
 
     def __init__(self, entries: list[dict[str, Any]]) -> None:
         self.by_id: dict[str, dict[str, Any]] = {}
@@ -149,10 +151,16 @@ class Prefix:
         self.retired: dict[str, str] = {}
         self.corrections: dict[str, int] = {}
         self.reviews: dict[str, int] = {}
+        self.retirements: dict[str, dict[str, Any]] = {}
+        self.retire_counts: dict[str, int] = {}
         for entry in entries:
             self.add(entry)
 
     def add(self, entry: dict[str, Any]) -> None:
+        if entry.get("kind") == RETIREMENT_KIND:
+            self._count(self.retire_counts, RETIREMENT_RE, entry["id"])
+            self.retirements[entry["id"]] = entry
+            return
         if entry.get("kind") == REVIEW_KIND:
             self._count(self.reviews, REVIEW_RE, entry["id"])
             return
@@ -170,6 +178,6 @@ class Prefix:
     def _count(counters: dict[str, int], pattern: re.Pattern[str], ident: str) -> None:
         match = pattern.fullmatch(ident)
         if match is None:
-            raise ValueError(f"not a correction or review id: {ident!r}")
+            raise ValueError(f"not a correction, review or retirement id: {ident!r}")
         target, number = match.group(1), int(match.group(2))
         counters[target] = max(counters.get(target, 0), number)

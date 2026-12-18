@@ -19,7 +19,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
-from docket import corrections, reviews, support
+from docket import corrections, retirements, reviews, support
 from docket.ledger_core import (
     KIND_LETTER,
     SCHEMA,
@@ -63,6 +63,7 @@ _LINE_FIELDS = {
     **dict.fromkeys(KINDS, ALLOWED_FIELDS),
     corrections.KIND: corrections.LINE_FIELDS,
     reviews.KIND: reviews.LINE_FIELDS,
+    retirements.KIND: retirements.LINE_FIELDS,
 }
 
 
@@ -207,6 +208,8 @@ def validate_record(
         return corrections.validate(record, _resolve_prefix("record", previous, prefix))
     if record.get("kind") == reviews.KIND:
         return reviews.validate(record, _resolve_prefix("record", previous, prefix))
+    if record.get("kind") == retirements.KIND:
+        return retirements.validate(record, _resolve_prefix("record", previous, prefix))
     unknown_fields = sorted(set(record) - ALLOWED_FIELDS)
     if unknown_fields:
         raise _error("record", f"unknown field(s): {', '.join(unknown_fields)}")
