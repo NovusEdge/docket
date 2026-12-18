@@ -214,7 +214,8 @@ class ContextCmdTests(unittest.TestCase):
         out = run(self.cwd, "context", "--no-auto-scope", "--since", token)
         self.assertEqual(out.returncode, 0, out.stderr)
         self.assertIn(
-            "# changed: 0 added, 0 corrected, 0 no longer available, 0 newly owe review.",
+            "# changed: 0 added, 0 corrected, 0 no longer available, 0 newly owe review, "
+            "0 newly conflicted, 0 retired.",
             out.stdout,
         )
 
