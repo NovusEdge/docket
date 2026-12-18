@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest'
+import { HOPS_ALL, HOPS_LEDGER } from '@/graph/layout'
 import { buildIndex } from './model'
 import { DEFAULT_STATE, dropMissing, filtersNarrowed, parseState, writeState, type ViewState } from './url-state'
 
@@ -22,9 +23,16 @@ test('unknown values fall back to defaults', () => {
   expect(parseState('?view=radial&layout=spiral&links=wavy&hide=bogus,claim')).toEqual({ ...DEFAULT_STATE, hidden: new Set(['claim']) })
 })
 
-test('hops outside 1 to 5 fall back to 2', () => {
-  for (const h of ['0', '6', '2.5', 'x', '']) expect(parseState(`?hops=${h}`).hops).toBe(2)
+test('hops outside 1 to 5, all and ledger fall back to 2', () => {
+  for (const h of ['0', '6', '7', '2.5', 'x', '', 'toString']) expect(parseState(`?hops=${h}`).hops).toBe(2)
   expect(parseState('?hops=5').hops).toBe(5)
+})
+
+test('the All and Ledger stops are written by name', () => {
+  expect(writeState({ ...DEFAULT_STATE, hops: HOPS_ALL })).toBe('?hops=all')
+  expect(writeState({ ...DEFAULT_STATE, hops: HOPS_LEDGER })).toBe('?hops=ledger')
+  expect(parseState('?hops=all').hops).toBe(HOPS_ALL)
+  expect(parseState('?hops=ledger').hops).toBe(HOPS_LEDGER)
 })
 
 const ix = buildIndex([{ id: 'd1', kind: 'decision', state: 'adopted', text: '', ts: '' }])

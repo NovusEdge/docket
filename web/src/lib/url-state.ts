@@ -1,11 +1,21 @@
-import type { LayoutName, Route } from '@/graph/layout'
+import { HOPS_ALL, HOPS_LEDGER, type LayoutName, type Route } from '@/graph/layout'
 import type { Hidden, Kind, LedgerIndex } from './model'
+
+const HOPS_NAMES: Record<string, number> = { all: HOPS_ALL, ledger: HOPS_LEDGER }
+
+function parseHops(raw: string | null): number {
+  if (raw && Object.hasOwn(HOPS_NAMES, raw)) return HOPS_NAMES[raw]
+  const n = Number(raw)
+  return Number.isInteger(n) && n >= 1 && n <= 5 ? n : DEFAULT_STATE.hops
+}
+
+const writeHops = (hops: number) => Object.keys(HOPS_NAMES).find(k => HOPS_NAMES[k] === hops) ?? String(hops)
 
 export interface ViewState {
   view: 'graph' | 'timeline'
   /** The drawer's record, and the graph's centre. */
   selected: string | null
-  /** How many links out from the centre the graph draws, 1 to 5. */
+  /** How many links out from the centre the graph draws: 1 to 5, HOPS_ALL or HOPS_LEDGER. */
   hops: number
   layout: LayoutName
   links: Route
@@ -26,11 +36,10 @@ export const filtersNarrowed = (s: ViewState) => s.attn || !sameSet(s.hidden, DE
 export function parseState(search: string): ViewState {
   const p = new URLSearchParams(search)
   const hide = p.get('hide')
-  const hops = Number(p.get('hops'))
   return {
     view: p.get('view') === 'timeline' ? 'timeline' : 'graph',
     selected: p.get('selected') || p.get('lineage') || null,
-    hops: Number.isInteger(hops) && hops >= 1 && hops <= 5 ? hops : DEFAULT_STATE.hops,
+    hops: parseHops(p.get('hops')),
     layout: p.get('layout') === 'organic' ? 'organic' : 'rings',
     links: p.get('links') === 'straight' ? 'straight' : 'curved',
     attn: p.get('attn') === '1',
@@ -44,7 +53,7 @@ export function writeState(s: ViewState): string {
   const p = new URLSearchParams()
   if (s.view !== 'graph') p.set('view', s.view)
   if (s.selected) p.set('selected', s.selected)
-  if (s.hops !== DEFAULT_STATE.hops) p.set('hops', String(s.hops))
+  if (s.hops !== DEFAULT_STATE.hops) p.set('hops', writeHops(s.hops))
   if (s.layout !== DEFAULT_STATE.layout) p.set('layout', s.layout)
   if (s.links !== DEFAULT_STATE.links) p.set('links', s.links)
   if (s.attn) p.set('attn', '1')

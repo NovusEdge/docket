@@ -62,8 +62,14 @@ export const inLinks = (ix: LedgerIndex, id: string) => ix.in.get(id) ?? []
 export const neighbours = (ix: LedgerIndex, id: string) => [...outLinks(ix, id), ...inLinks(ix, id)]
 export const otherEnd = (l: Link, id: string) => (l.from === id ? l.to : l.from)
 
-/** The graph's centre when nothing is selected: the first of `rows` (newest first) that has a link. */
-export const newestLinked = (ix: LedgerIndex, rows: DocketRecord[]) => rows.find(r => neighbours(ix, r.id).length > 0)?.id ?? null
+/**
+ * The graph's centre when nothing is selected: the first of `rows` (newest first) linked to another
+ * row. A link to a record the filters hide does not count, or the graph would open on a lone card.
+ */
+export function newestLinked(ix: LedgerIndex, rows: DocketRecord[]): string | null {
+  const shown = new Set(rows.map(r => r.id))
+  return rows.find(r => neighbours(ix, r.id).some(l => shown.has(otherEnd(l, r.id))))?.id ?? null
+}
 
 /** `needle` is already trimmed and lower-cased. */
 export const matchesFilter = (r: DocketRecord, needle: string) => r.id.includes(needle) || r.text.toLowerCase().includes(needle)

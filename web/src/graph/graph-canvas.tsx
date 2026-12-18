@@ -6,7 +6,7 @@ import type { DocketRecord, LedgerIndex } from '@/lib/model'
 import type { ThemeChoice } from '@/lib/theme'
 import { exportGraph } from './export'
 import { HoverContext, HoverStore, litBy } from './hover'
-import { CARD, hoodKey, layoutBounds, linkId, linkPath, neighbourhood, type LayoutName, type Route } from './layout'
+import { CARD, HOPS_ALL, HOPS_LEDGER, hoodKey, layoutBounds, linkId, linkPath, neighbourhood, wholeLedger, type LayoutName, type Route } from './layout'
 import { LinkEdgeView, type LinkEdge } from './link-edge'
 import { FullDetail, RecordCardView, type RecordCard } from './record-card'
 import { useLayout } from './use-layout'
@@ -52,7 +52,10 @@ export function GraphCanvas({ ix, rows, root, hops, layout, route, fresh, drawer
   const [exporting, setExporting] = useState(false)
   const hover = useMemo(() => new HoverStore(), [])
   const visible = useMemo(() => new Set(rows.map(r => r.id)), [rows])
-  const computed = useMemo(() => neighbourhood(ix, root, hops, id => visible.has(id)), [ix, root, hops, visible])
+  const computed = useMemo(
+    () => (hops === HOPS_LEDGER ? wholeLedger(ix, root, rows.map(r => r.id), id => visible.has(id)) : neighbourhood(ix, root, hops, id => visible.has(id))),
+    [ix, root, hops, rows, visible],
+  )
   // Every poll that changes the ledger rebuilds the index. The neighbourhood keeps its identity while
   // its records and links stay the same, so the worker is not asked to lay it out again.
   const key = hoodKey(computed)
@@ -100,7 +103,8 @@ export function GraphCanvas({ ix, rows, root, hops, layout, route, fresh, drawer
     if (fitted.current === want) return
     fitted.current = want
     // Opens on the selection and its direct links; the whole neighbourhood at once is too small to read.
-    const near = h.ids.filter(id => id === h.root || h.dist.get(id) === 1).map(id => ({ id }))
+    // All and Ledger were asked for as an overview, so they frame everything.
+    const near = h.hops >= HOPS_ALL ? undefined : h.ids.filter(id => id === h.root || h.dist.get(id) === 1).map(id => ({ id }))
     // fitView measures rendered nodes, which exist only after this commit has painted.
     requestAnimationFrame(() => void flow.fitView({ ...fitOptions(drawerOpen), nodes: near }))
   }, [placed, drawerOpen, flow])
@@ -123,7 +127,8 @@ export function GraphCanvas({ ix, rows, root, hops, layout, route, fresh, drawer
         <div ref={box} className="graph-canvas absolute inset-0">
           <svg width="0" height="0" className="absolute">
             <defs>
-              <marker id="link-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+              {/* userSpaceOnUse: the default scales the head with stroke width, so a hovered link's arrow tripled. */}
+              <marker id="link-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
                 <path d="M0,0 L10,5 L0,10 z" fill="context-stroke" />
               </marker>
             </defs>

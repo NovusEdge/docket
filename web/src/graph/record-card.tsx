@@ -55,7 +55,7 @@ export const RecordCardView = memo(function RecordCardView({ id, data }: NodePro
         data.fresh && 'border-ink bg-surface',
         (mark === 'hot' || mark === 'lit') && 'border-ink-2',
         mark === 'dim' && 'opacity-30',
-        data.root && 'border-2 border-root',
+        data.root && 'border-2 border-root hover:border-root',
         tile && cn('items-center justify-center font-mono font-semibold', TINT[r.kind], marks.length > 0 && 'border-attn', isRetired(r) && 'text-ink-3'),
         line && 'justify-center gap-0.5 leading-tight',
       )}

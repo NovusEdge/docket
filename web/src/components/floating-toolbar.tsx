@@ -8,6 +8,7 @@ import { Slider } from '@/components/ui/slider'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { fitOptions } from '@/graph/graph-canvas'
+import { HOPS_ALL, HOPS_LEDGER } from '@/graph/layout'
 import type { PaletteCommand } from '@/lib/commands'
 import type { DocketRecord, Kind } from '@/lib/model'
 import { filtersNarrowed, type ViewState } from '@/lib/url-state'
@@ -16,7 +17,8 @@ import { ToolbarSearch } from './toolbar-search'
 
 type FilterKey = Kind | 'retired'
 const KINDS: [FilterKey, string][] = [['claim', 'Claims'], ['decision', 'Decisions'], ['question', 'Questions'], ['retired', 'Retired']]
-const MENU_ITEM = 'flex h-8 w-full items-center gap-2 rounded-sm px-2 text-left hover:bg-surface'
+const hopsLabel = (hops: number) => (hops === HOPS_ALL ? 'All' : hops === HOPS_LEDGER ? 'Ledger' : String(hops))
+const MENU_ITEM ='flex h-8 w-full items-center gap-2 rounded-sm px-2 text-left hover:bg-surface'
 
 function Tip({ label, children }: { label: string; children: ReactNode }) {
   return <Tooltip><TooltipTrigger asChild>{children}</TooltipTrigger><TooltipContent>{label}</TooltipContent></Tooltip>
@@ -26,7 +28,8 @@ function Toggles<T extends string>({ value, options, onChange }: { value: T; opt
   return (
     <ToggleGroup type="single" size="sm" value={value} onValueChange={v => v && onChange(v as T)}>
       {options.map(([v, Icon, label]) => (
-        <Tip key={v} label={label}><ToggleGroupItem value={v} aria-label={label}><Icon className="size-4" /></ToggleGroupItem></Tip>
+        // The tooltip trigger overwrites the item's data-state with its own, so the on style keys on aria-checked.
+        <Tip key={v} label={label}><ToggleGroupItem value={v} aria-label={label} className="aria-checked:bg-ink aria-checked:text-paper"><Icon className="size-4" /></ToggleGroupItem></Tip>
       ))}
     </ToggleGroup>
   )
@@ -107,11 +110,14 @@ export function FloatingToolbar(p: ToolbarProps) {
       {graph && (
         <>
           {sep}
-          <Tip label="Hops from the selected record">
+          <Tip label="Hops from the selected record. All: every record linked to it. Ledger: every record.">
             <div className="flex items-center gap-2 px-1.5">
               <Layers className="size-4 text-ink-2" />
-              <Slider className="w-20" min={1} max={5} step={1} value={[p.state.hops]} onValueChange={([hops]) => p.patch({ hops })} aria-label="Hops" />
-              <span className="w-[1ch] font-mono text-xs font-semibold text-ink-2">{p.state.hops}</span>
+              <Slider
+                className="w-24" min={1} max={HOPS_LEDGER} step={1} value={[p.state.hops]} onValueChange={([hops]) => p.patch({ hops })}
+                thumbLabel="Hops" thumbValueText={hopsLabel(p.state.hops)}
+              />
+              <span className="w-[6ch] font-mono text-xs font-semibold text-ink-2">{hopsLabel(p.state.hops)}</span>
             </div>
           </Tip>
           {sep}

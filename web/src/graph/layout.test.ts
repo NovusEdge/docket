@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { buildIndex, type DocketRecord } from '@/lib/model'
-import { CARD, exitPoint, hoodKey, layoutBounds, linkPath, neighbourhood, placeCards, spread, type Hood, type Laid } from './layout'
+import { CARD, exitPoint, HOPS_ALL, hoodKey, layoutBounds, linkPath, neighbourhood, placeCards, spread, wholeLedger, type Hood, type Laid } from './layout'
 
 const rec = (id: string, extra: Partial<DocketRecord> = {}): DocketRecord => ({
   id, kind: id.startsWith('c') ? 'claim' : id.startsWith('q') ? 'question' : 'decision', state: 'adopted', text: id, ts: '2026-12-01T00:00:00Z', ...extra,
@@ -141,6 +141,50 @@ describe('organic', () => {
       return performance.now() - start
     })
     expect(Math.min(...runs)).toBeLessThan(1000)
+  })
+})
+
+describe('all and ledger', () => {
+  // Two clusters: {d1, c1, c2, q1, d2, c3, d3} around d1, and {c5, d5}; c9 alone.
+  const two = () => buildIndex([
+    rec('c1', { supports: [['c3']] }), rec('c2'), rec('c3'), rec('c9'), rec('q1'),
+    rec('d1', { supports: [['c1', 'c2']], answers: ['q1'] }),
+    rec('d2', { depends_on: ['d1'] }),
+    rec('d3', { supersedes: ['d2'] }),
+    rec('c5'), rec('d5', { supports: [['c5']] }),
+  ])
+  const newestFirst = ['d5', 'd3', 'd2', 'd1', 'c9', 'c5', 'c3', 'c2', 'c1', 'q1']
+
+  test('All follows every chain of links from the root, however long', () => {
+    const chain = buildIndex(Array.from({ length: 10 }, (_, i) => rec(`d${i}`, i ? { depends_on: [`d${i - 1}`] } : {})))
+    expect(HOPS_ALL).toBeGreaterThan(5)
+    expect(neighbourhood(chain, 'd0', HOPS_ALL, all).ids).toHaveLength(10)
+    expect(new Set(neighbourhood(two(), 'c3', HOPS_ALL, all).ids)).toEqual(new Set(['c3', 'c1', 'd1', 'c2', 'q1', 'd2', 'd3']))
+  })
+
+  test('the ledger draws every visible record, the root cluster first', () => {
+    const h = wholeLedger(two(), 'd1', newestFirst, all)
+    expect(h.ids[0]).toBe('d1')
+    expect(new Set(h.ids)).toEqual(new Set(newestFirst))
+    expect(h.parts!.map(p => p.root)).toEqual(['d1', 'd5', 'c9'])
+  })
+
+  test('the ledger leaves out what the filters hide', () => {
+    expect(wholeLedger(two(), 'd1', newestFirst, id => id !== 'c9').ids).not.toContain('c9')
+  })
+
+  test('the root cluster keeps the origin and the other clusters sit below it without overlap', () => {
+    for (const layout of ['rings', 'organic'] as const) {
+      const h = wholeLedger(two(), 'd1', newestFirst, all)
+      const laid = placeCards(h, layout)
+      expect(laid.centers.get('d1')).toEqual({ x: 0, y: 0 })
+      expect(laid.centers.size).toBe(newestFirst.length)
+      expect(overlaps(laid)).toBe(0)
+      const lowest = Math.max(...h.parts![0].ids.map(id => laid.centers.get(id)!.y))
+      for (const id of ['d5', 'c5', 'c9']) expect(laid.centers.get(id)!.y).toBeGreaterThan(lowest)
+      // Only the root cluster's rings are drawn.
+      expect(laid.rings).toEqual(placeCards(h.parts![0], layout).rings)
+    }
   })
 })
 

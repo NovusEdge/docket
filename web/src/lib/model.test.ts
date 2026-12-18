@@ -53,6 +53,9 @@ describe('newestLinked', () => {
   test('is null when no row has a link', () => {
     expect(newestLinked(ix, [rec('d2')])).toBeNull()
   })
+  test('a link to a record the filters hide does not count', () => {
+    expect(newestLinked(ix, [rec('d2'), rec('d1')])).toBeNull()
+  })
 })
 
 describe('chipsFor', () => {

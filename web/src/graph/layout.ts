@@ -2,6 +2,10 @@ import { neighbours, otherEnd, outLinks, type LedgerIndex, type Link } from '@/l
 
 export const CARD = { w: 260, h: 88 }
 
+/** Hop-slider stops past 5: every record linked to the root, and every visible record. */
+export const HOPS_ALL = 6
+export const HOPS_LEDGER = 7
+
 export type Pt = { x: number; y: number }
 export type LayoutName = 'rings' | 'organic'
 export type Route = 'curved' | 'straight'
@@ -13,20 +17,23 @@ export interface Hood {
   ids: string[]
   /** Only links whose two ends are both drawn. */
   links: Link[]
-  /** Hops from the root. */
+  /** Hops from the root, or in the whole ledger from the root of each record's own cluster. */
   dist: Map<string, number>
+  /** Whole ledger only: one hood per connected cluster, the root's first. */
+  parts?: Hood[]
 }
 
 export interface Laid { centers: Map<string, Pt>; rings: number[] }
 export interface Bounds { x: number; y: number; width: number; height: number }
 
 export function neighbourhood(ix: LedgerIndex, root: string, hops: number, visible: (id: string) => boolean): Hood {
+  const limit = hops >= HOPS_ALL ? Infinity : hops
   const dist = new Map([[root, 0]])
   const queue = [root]
   for (let i = 0; i < queue.length; i++) {
     const id = queue[i]
     const d = dist.get(id)!
-    if (d >= hops) continue
+    if (d >= limit) continue
     for (const l of neighbours(ix, id)) {
       const next = otherEnd(l, id)
       if (dist.has(next) || !visible(next)) continue
@@ -36,6 +43,27 @@ export function neighbourhood(ix: LedgerIndex, root: string, hops: number, visib
   }
   const links = queue.flatMap(id => outLinks(ix, id).filter(l => dist.has(l.to)))
   return { root, hops, ids: queue, links, dist }
+}
+
+/**
+ * Every visible record: the root's cluster, then one cluster per record not yet drawn, taken in the
+ * order of `ids` (newest first), so each cluster is rooted at its newest record.
+ */
+export function wholeLedger(ix: LedgerIndex, root: string, ids: string[], visible: (id: string) => boolean): Hood {
+  const parts = [neighbourhood(ix, root, HOPS_ALL, visible)]
+  const drawn = new Set(parts[0].ids)
+  for (const id of ids) {
+    if (drawn.has(id) || !visible(id)) continue
+    const part = neighbourhood(ix, id, HOPS_ALL, visible)
+    part.ids.forEach(x => drawn.add(x))
+    parts.push(part)
+  }
+  return {
+    root, hops: HOPS_LEDGER, parts,
+    ids: parts.flatMap(p => p.ids),
+    links: parts.flatMap(p => p.links),
+    dist: new Map(parts.flatMap(p => [...p.dist])),
+  }
 }
 
 export const linkId = (l: Link) => `${l.from}-${l.kind}-${l.to}`
@@ -168,7 +196,38 @@ function organicLayout(h: Hood): Laid {
   return { centers: new Map(h.ids.map((id, i) => [id, { x: x[i], y: y[i] }])), rings }
 }
 
-export const placeCards = (h: Hood, layout: LayoutName): Laid => (layout === 'rings' ? ringLayout(h) : organicLayout(h))
+export function placeCards(h: Hood, layout: LayoutName): Laid {
+  if (h.parts) return packClusters(h.parts, layout)
+  return layout === 'rings' ? ringLayout(h) : organicLayout(h)
+}
+
+const CLUSTER_GAP = 120
+
+// Lays out each cluster on its own and shelf-packs the others in rows under the root's cluster,
+// largest first. Only the root cluster's rings are drawn; the others' would cross each other.
+// ponytail: plain shelf packing wastes space beside tall clusters; a skyline packer if ledgers grow wide.
+function packClusters(parts: Hood[], layout: LayoutName): Laid {
+  const [main, ...rest] = parts.map(p => placeCards(p, layout))
+  const centers = new Map(main.centers)
+  const top = layoutBounds(main)
+  const boxes = rest
+    .sort((a, b) => b.centers.size - a.centers.size)
+    .map(laid => ({ laid, b: layoutBounds({ centers: laid.centers, rings: [] }) }))
+  const area = boxes.reduce((s, { b }) => s + (b.width + CLUSTER_GAP) * (b.height + CLUSTER_GAP), 0)
+  const width = Math.max(top.width, Math.sqrt(area) * 1.5)
+  let x = -width / 2, y = top.y + top.height + CLUSTER_GAP, rowHeight = 0
+  for (const { laid, b } of boxes) {
+    if (x > -width / 2 && x + b.width > width / 2) {
+      x = -width / 2
+      y += rowHeight + CLUSTER_GAP
+      rowHeight = 0
+    }
+    for (const [id, c] of laid.centers) centers.set(id, { x: c.x - b.x + x, y: c.y - b.y + y })
+    x += b.width + CLUSTER_GAP
+    rowHeight = Math.max(rowHeight, b.height)
+  }
+  return { centers, rings: main.rings }
+}
 
 /** Where the line from a card's centre toward `to` leaves the card, 4 px outside its border. */
 export function exitPoint(c: Pt, to: Pt): Pt {
