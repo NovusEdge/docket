@@ -22,6 +22,8 @@ class FromHookTests(unittest.TestCase):
             "DOCKET_NO_UPDATE_CHECK": "1",
             "XDG_STATE_HOME": str(Path(tmp.name) / "state"),
         }
+        # A developer's own opt-out would silence the hints these tests assert.
+        self.env.pop("DOCKET_HOOKS", None)
         self.cli("init")
         self.cli("question", "Which cache should we use?")
         self.shown = Path(tmp.name) / "state" / "docket" / "hook-shown" / "s1"

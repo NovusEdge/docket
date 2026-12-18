@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from docket.context_model import _text
+from docket.context_model import _effective_state, _text
 from docket.context_render import _footer, _index_line, _render_record
 from docket.context_select import _blocking_paths
 
@@ -206,7 +206,20 @@ class Admission:
             scan += 1
         return ""
 
-    def trial_length(self, ident):
+    def floor_length(self, ident, label):
+        """A lower bound on len(rendered_record): the header and text lines.
+
+        _render_record always emits these two lines, so a trial priced with
+        this bound never exceeds the real one. A full budget refuses most
+        candidates on the bound alone, without rendering them.
+        """
+
+        entry = self.by_id[ident]
+        kind = _text(entry.get("kind") or "record").casefold()
+        header = f"### {ident} | {kind} | {_effective_state(entry)} [{label}]"
+        return len(header) + len("\ntext: ") + len(_text(entry.get("text")))
+
+    def trial_length(self, ident, record_length=None):
         """Length of the briefing that admitting ident would produce.
 
         This mirrors render(order + [ident], included | {ident}) exactly, index
@@ -217,7 +230,9 @@ class Admission:
         index part varies.
         """
 
-        full = self.body_length + len(self.rendered_record(ident)) + 2 * len(self.order)
+        if record_length is None:
+            record_length = len(self.rendered_record(ident))
+        full = self.body_length + record_length + 2 * len(self.order)
         deferred = self.deferred_count - (1 if ident in self.current_id_set else 0)
         length, shown = self.window_length, len(self.window)
         if ident in self.window:
@@ -266,14 +281,16 @@ class Admission:
         # A task match may push past the target. Nothing may push past the
         # ceiling, which equals the target whenever the caller named one.
         limit = self.hard_limit if mandatory else self.soft_limit
+        floor = self.trial_length(ident, self.floor_length(ident, label))
         if self.verify:
             measured = len(self.render(self.order + [ident], self.included | {ident}))
             computed = self.trial_length(ident)
-            if measured != computed:
+            if measured != computed or floor > computed:
                 raise AssertionError(
-                    f"trial length for {ident}: computed {computed}, rendered {measured}"
+                    f"trial length for {ident}: computed {computed}, rendered {measured}, "
+                    f"floor {floor}"
                 )
-        if self.trial_length(ident) > limit:
+        if floor > limit or self.trial_length(ident) > limit:
             del self.labels[ident]
             # A refused candidate never reaches the output, so its rendered text
             # is dead. Keeping every one cost 35 MB at 40000 records.
