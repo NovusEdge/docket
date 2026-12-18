@@ -11,7 +11,7 @@ def cmd_resolve(args: argparse.Namespace) -> int:
         return 1
     path = env.ledger_path()
     try:
-        # Taken before the write: consequences needs the losers still current.
+        # Taken before the write: reopened needs the losers still answering.
         before = project(read(path), validated=True)
         lines = append_many(
             path,
@@ -24,12 +24,14 @@ def cmd_resolve(args: argparse.Namespace) -> int:
                 branch=env.branch(env.project_root()),
             ),
         )
+        after = project(read(path), validated=True)
     except (LedgerError, OSError) as exc:
         print(str(exc), file=sys.stderr)
         return 1
     for line in lines:
         print(f"{line['id']}  retires {line['retires']}")
-        citers, questions = retirements.consequences(before, line["retires"])
+        citers = retirements.owing_review(after, line["retires"])
+        questions = retirements.reopened(before, line["retires"])
         if citers:
             print(
                 f"records citing {line['retires']} now owe review: {', '.join(citers)}",

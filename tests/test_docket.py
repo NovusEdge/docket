@@ -1084,6 +1084,41 @@ class ResolveCliTests(unittest.TestCase):
             self.assertIn("q1 is not conflicted", again.stderr)
 
 
+class OweReviewNoteTests(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.root = Path(self._tmp.name)
+        (self.root / ".git").mkdir()
+
+    def make(self, *args):
+        result = run(self.root, *args, "--scope", ".")
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def decision(self, text, *extra):
+        self.make("decision", text, "--choice", text.split()[1], "--cost", "none", *extra)
+
+    def test_retire_leaves_a_question_out_of_the_owe_review_list(self):
+        self.make("claim", "Writes are always durable.", "--state", "accepted")
+        self.make("question", "Does anything depend on durable writes?", "--supports", "c1")
+        self.make("claim", "Reads are always fast.", "--state", "accepted", "--supports", "c1")
+        result = run(self.root, "retire", "c1", "--reason", "In the code.")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("now owe review: c2", result.stderr)
+        self.assertNotIn("q1", result.stderr)
+
+    def test_resolve_leaves_records_it_retires_out_of_the_owe_review_list(self):
+        self.make("question", "Which store do we use?")
+        self.decision("Use Postgres for storage", "--answers", "q1")
+        self.decision("Use SQLite for storage", "--answers", "q1")
+        self.decision("Use MySQL for storage", "--answers", "q1", "--supports", "d2")
+        self.make("claim", "SQLite is an embedded database.", "--state", "accepted", "--supports", "d2")
+        result = run(self.root, "resolve", "q1", "--keep", "d1")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("records citing d2 now owe review: c1", result.stderr)
+        self.assertNotIn("d3", result.stderr.replace("d3.x1", ""))
+
+
 class RetireStrandedQuestionTests(unittest.TestCase):
     def check(self, answerer, *answerer_args):
         with tempfile.TemporaryDirectory() as tmp:

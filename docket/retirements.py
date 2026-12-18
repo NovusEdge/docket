@@ -159,25 +159,33 @@ def expand(entries: list[dict[str, Any]], marker: dict[str, Any]) -> list[dict[s
     return resolution_lines(question, kept, losers, **provenance)
 
 
-def consequences(projected: list[dict[str, Any]], target: str) -> tuple[list[str], list[str]]:
-    """Current records citing the target, and questions only it was answering.
+def owing_review(after: list[dict[str, Any]], target: str) -> list[str]:
+    """Current claims and decisions that owe review because of the retired target.
 
-    Call it on a projection taken before the retire line is appended: once the
+    Read from a projection taken after the retire line is written, so a record
+    the same call retires is already out of the current view.
+    """
+    return [
+        e["id"]
+        for e in after
+        if e["kind"] in ("claim", "decision")
+        and not e.get("retired_by")
+        and any(owed["ground"] == target for owed in e.get("review_owed", []))
+    ]
+
+
+def reopened(before: list[dict[str, Any]], target: str) -> list[str]:
+    """Questions only the target was answering.
+
+    Needs a projection taken before the retire line is written: once the
     target is retired it no longer appears in any question's resolved_by.
     """
-    citers = [
-        e["id"]
-        for e in projected
-        if not e.get("retired_by")
-        and (target in e.get("depends_on", []) or any(target in g for g in e.get("supports", [])))
-    ]
-    record = next((e for e in projected if e["id"] == target), {})
-    questions = [
+    record = next((e for e in before if e["id"] == target), {})
+    return [
         q
         for q in record.get("answers", [])
-        if any(e["id"] == q and e.get("resolved_by") == [target] for e in projected)
+        if any(e["id"] == q and e.get("resolved_by") == [target] for e in before)
     ]
-    return citers, questions
 
 
 def make(

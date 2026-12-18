@@ -269,7 +269,7 @@ class RetireWriteTests(unittest.TestCase):
         record["id"] = ""
         self.assertEqual(ledger.append(self.path, record)["id"], "c4")
 
-    def test_consequences_name_citers_and_stranded_questions(self):
+    def test_reopened_names_the_questions_only_the_target_answered(self):
         question = ledger.make_record(
             "question", "Which store do we use?", author="t", record_id=""
         )
@@ -277,9 +277,9 @@ class RetireWriteTests(unittest.TestCase):
         answer["id"] = ""
         ledger.append(self.path, question)
         ledger.append(self.path, answer)
-        entries = ledger.project(ledger.read(self.path), validated=True)
-        self.assertEqual(retirements.consequences(entries, "c1"), (["c2"], []))
-        self.assertEqual(retirements.consequences(entries, "c4"), ([], ["q1"]))
+        before = ledger.project(ledger.read(self.path), validated=True)
+        self.assertEqual(retirements.reopened(before, "c1"), [])
+        self.assertEqual(retirements.reopened(before, "c4"), ["q1"])
 
 
 if __name__ == "__main__":
