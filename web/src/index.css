@@ -25,6 +25,7 @@
   --claim: oklch(0.44 0.11 235); --claim-bg: oklch(0.94 0.03 235);
   --question: oklch(0.45 0.15 310); --question-bg: oklch(0.945 0.035 310);
   --attn: oklch(0.52 0.17 45); --attn-bg: oklch(0.95 0.045 65);
+  --sup: oklch(0.58 0.15 50); --root: oklch(0.55 0.13 160); --drawer: 400px;
   --decision: var(--ink); --decision-bg: var(--surface);
 
   --background: var(--paper); --foreground: var(--ink);
@@ -47,6 +48,7 @@
   --claim: oklch(0.8 0.1 235); --claim-bg: oklch(0.3 0.05 235);
   --question: oklch(0.82 0.11 310); --question-bg: oklch(0.31 0.07 310);
   --attn: oklch(0.8 0.14 65); --attn-bg: oklch(0.32 0.06 60);
+  --sup: oklch(0.76 0.13 55); --root: oklch(0.76 0.12 160);
   --destructive: oklch(0.72 0.17 22);
 
   --lane-1: oklch(0.72 0.12 200); --lane-2: oklch(0.74 0.13 140); --lane-3: oklch(0.76 0.12 75);
@@ -70,6 +72,7 @@
   --color-claim: var(--claim); --color-claim-bg: var(--claim-bg);
   --color-decision: var(--decision); --color-decision-bg: var(--decision-bg);
   --color-question: var(--question); --color-question-bg: var(--question-bg);
+  --color-sup: var(--sup); --color-root: var(--root);
   --shadow-sm: none; --shadow-xs: none;
   --font-sans: "Atkinson Hyperlegible Next", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "Atkinson Hyperlegible Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;

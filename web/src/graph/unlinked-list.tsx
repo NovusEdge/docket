@@ -3,7 +3,7 @@ import type { DocketRecord } from '@/lib/model'
 import { isRetired } from '@/lib/model'
 import { cn } from '@/lib/utils'
 import { shortDate } from './card-format'
-import { IdTag } from './record-node'
+import { IdTag } from './record-card'
 
 export const UNLINKED_WIDTH = 300
 

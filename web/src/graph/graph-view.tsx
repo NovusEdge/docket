@@ -138,7 +138,7 @@ function Graph({ ix, rows, state, fresh, filter, onSelect, exportRef, colorMode,
     if (!laid) return
     setExporting(true)
     await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))
-    await exportGraph(format, laid.layout).finally(() => setExporting(false))
+    await exportGraph(format, { x: 0, y: 0, width: laid.layout.width, height: laid.layout.height }).finally(() => setExporting(false))
   }
 
   // In a lineage every card is already related, so only hovering dims.

@@ -1,0 +1,24 @@
+.graph-ring { overflow: visible; pointer-events: none; }
+.graph-ring circle { fill: none; stroke: var(--rule); stroke-width: 1; stroke-dasharray: 2 6; }
+/* React Flow places nodes with a transform, so a new layout glides every card to its new place. */
+.graph-canvas .react-flow__node-record { transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1); }
+
+.link-hit { fill: none; stroke: transparent; stroke-width: 12; cursor: pointer; }
+.link-line { fill: none; stroke: var(--ink-3); stroke-width: 1.4; transition: opacity 0.12s; }
+.link-line.k-dep { stroke-dasharray: 5 4; }
+.link-line.k-sup { stroke: var(--sup); stroke-width: 2; }
+.link-line.k-ans { stroke: var(--question); }
+.link.is-dim .link-line { opacity: 0.12; }
+.link.is-lit .link-line, .link.is-hot .link-line { stroke-width: 2.6; }
+
+.link-flow { fill: none; stroke: var(--ink-2); stroke-width: 2.4; stroke-linecap: round; stroke-dasharray: 2 14; animation: link-flow 1.1s linear infinite; pointer-events: none; }
+.link-flow.k-sup { stroke: var(--sup); }
+.link-flow.k-ans { stroke: var(--question); }
+@keyframes link-flow { to { stroke-dashoffset: -16; } }
+
+.link-tip { position: absolute; pointer-events: none; padding: 3px 7px; border-radius: 5px; background: var(--ink); color: var(--paper); font: 600 11px var(--font-mono); white-space: nowrap; }
+
+@media (prefers-reduced-motion: reduce) {
+  .link-flow { animation: none; }
+  .graph-canvas .react-flow__node-record { transition: none; }
+}

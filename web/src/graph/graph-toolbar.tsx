@@ -5,7 +5,7 @@ import type { LinkKind, Kind } from '@/lib/model'
 import type { Arrangement } from '@/lib/url-state'
 import { cn } from '@/lib/utils'
 import { EDGE_STYLE } from './routed-edge'
-import { KIND_TAG } from './record-node'
+import { KIND_TAG } from './record-card'
 
 const BUTTON = 'grid h-7 min-w-7 place-items-center rounded-[3px] px-1.5 text-ink-2 hover:bg-surface hover:text-ink'
 

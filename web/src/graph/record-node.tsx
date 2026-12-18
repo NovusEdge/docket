@@ -4,30 +4,9 @@ import { attentionMarks, isRetired, type DocketRecord } from '@/lib/model'
 import { cn } from '@/lib/utils'
 import { shortDate, type DetailLevel } from './card-format'
 import { CARD } from './elk-input'
+import { IdTag } from './record-card'
 
 export type RecordNode = Node<{ record: DocketRecord; dim: boolean; selected: boolean; fresh: boolean; level: DetailLevel }, 'record'>
-
-export const KIND_TAG = {
-  claim: 'border-transparent bg-claim-bg text-claim',
-  decision: 'border-rule text-ink',
-  question: 'border-transparent bg-question-bg text-question',
-} as const
-
-export function IdTag({ record, inverted, className }: { record: DocketRecord; inverted?: boolean; className?: string }) {
-  return (
-    <span
-      className={cn(
-        'shrink-0 rounded-[3px] border px-1.5 font-mono text-xs font-semibold',
-        KIND_TAG[record.kind],
-        isRetired(record) && 'border-rule bg-transparent text-ink-3 line-through',
-        inverted && 'border-ink bg-ink text-paper no-underline',
-        className,
-      )}
-    >
-      {record.id}
-    </span>
-  )
-}
 
 const TINT = { claim: 'bg-claim-bg text-claim', decision: 'bg-surface text-ink', question: 'bg-question-bg text-question' } as const
 
