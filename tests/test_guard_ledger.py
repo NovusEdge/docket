@@ -379,6 +379,14 @@ class GoverningRecordTests(unittest.TestCase):
         shown = next((self.state / "docket" / "hook-shown").glob("sess-1"))
         self.assertIn("@\tsrc/cache.py\t", shown.read_text())
 
+    def test_an_ungoverned_file_is_marked_and_still_gets_a_later_record(self):
+        self.record("Cache entries live in redis", "src/cache.py")
+        self.assertIsNone(self.run_hook("src/other.py", tool="Read"))
+        shown = next((self.state / "docket" / "hook-shown").glob("sess-1"))
+        self.assertIn("@\tsrc/other.py\t", shown.read_text())
+        later = self.record("Other holds the fallback path", "src/other.py")
+        self.assertIn(later, self.run_hook("src/other.py", tool="Read")["additionalContext"])
+
     def test_an_exact_scope_surfaces_without_deciding_permission(self):
         ident = self.record("Cache entries live in redis", "src/cache.py")
         out = self.run_hook("src/cache.py")

@@ -156,6 +156,26 @@ def _resolve(ident: str, by_id: Mapping[str, Mapping[str, Any]]) -> tuple[str, l
 
     if not _is_retired(by_id.get(ident, {})):
         return ident, []
+    return support.head_of(ident, *_supersession_maps(by_id))
+
+
+_last_maps: tuple[Mapping[str, Any], int, dict[str, str], dict[str, str]] | None = None
+
+
+def _supersession_maps(
+    by_id: Mapping[str, Mapping[str, Any]],
+) -> tuple[dict[str, str], dict[str, str]]:
+    """The retired and reason maps, built once per by_id.
+
+    Rebuilding them on every retired prerequisite made a briefing quadratic:
+    19 s at 31,000 lines against the hooks' 5 s timeout. The slot holds a
+    reference, so the id cannot be reused; the length check catches a caller
+    that adds records to the same dict between calls.
+    """
+
+    global _last_maps
+    if _last_maps is not None and _last_maps[0] is by_id and _last_maps[1] == len(by_id):
+        return _last_maps[2], _last_maps[3]
     retired = {
         _id(item): _text(item.get("retired_by")) for item in by_id.values() if _is_retired(item)
     }
@@ -163,7 +183,8 @@ def _resolve(ident: str, by_id: Mapping[str, Mapping[str, Any]]) -> tuple[str, l
         _id(item): _text(item.get("supersede_reason")) or support.DEFAULT_REASON
         for item in by_id.values()
     }
-    return support.head_of(ident, retired, reason_of)
+    _last_maps = (by_id, len(by_id), retired, reason_of)
+    return retired, reason_of
 
 
 def _blocking_paths(

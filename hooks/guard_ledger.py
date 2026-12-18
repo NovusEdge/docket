@@ -374,6 +374,11 @@ def governing_context(payload: dict) -> str:
     # its directories somewhere, and a correction that changes a scope names it
     # too. Most calls stop here and never pay for the docket import.
     if not any(needle in text for needle in (rel, *_ancestors(rel))):
+        if state:
+            try:
+                hook_state.mark_file_done(state, rel, stamp)
+            except (OSError, ValueError):
+                pass
         return ""
 
     from docket import ledger as store
