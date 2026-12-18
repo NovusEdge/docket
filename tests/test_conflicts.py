@@ -1,4 +1,5 @@
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -86,6 +87,45 @@ class ConflictTests(unittest.TestCase):
 
     def test_conflicted_is_a_known_state(self):
         self.assertIn("conflicted", ledger.STATES["question"])
+
+
+class ResolveTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.path = Path(directory.name) / "ledger.jsonl"
+        for record in (question(), decision("d1", answers=["q1"]), decision("d2", answers=["q1"]),
+                       claim("c1", answers=["q1"])):
+            record["id"] = ""
+            ledger.append(self.path, record)
+
+    def resolve(self, keep):
+        return ledger.append_many(self.path, retirements.resolution_lines("q1", keep, None))
+
+    def test_keep_retires_every_other_answer(self):
+        written = self.resolve("d1")
+        self.assertEqual(sorted(line["retires"] for line in written), ["c1", "d2"])
+        out = {e["id"]: e for e in ledger.project(ledger.read(self.path), validated=True)}
+        self.assertEqual(out["q1"]["state"], "resolved")
+        self.assertEqual(out["q1"]["resolved_by"], ["d1"])
+        self.assertNotIn("in_conflict", out["d1"])
+
+    def test_a_second_resolve_is_refused(self):
+        self.resolve("d1")
+        with self.assertRaisesRegex(ledger.LedgerError, "q1 is not conflicted"):
+            self.resolve("d2")
+
+    def test_the_keeper_must_be_a_current_answer(self):
+        with self.assertRaisesRegex(ledger.LedgerError, "d9 does not answer q1"):
+            self.resolve("d9")
+
+    def test_a_retired_keeper_of_a_diverged_conflict_is_told_to_supersede(self):
+        for line in (retire("d2.x1", "d2", question="q1", kept="d1"),
+                     retire("d1.x1", "d1", question="q1", kept="d2"),
+                     retire("c1.x1", "c1")):
+            ledger.append(self.path, line)
+        with self.assertRaisesRegex(ledger.LedgerError, "supersede one of d1, d2"):
+            self.resolve("d1")
 
 
 if __name__ == "__main__":

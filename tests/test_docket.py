@@ -1029,6 +1029,27 @@ class RetireCliTests(unittest.TestCase):
             self.assertEqual(missing.returncode, 1)
 
 
+class ResolveCliTests(unittest.TestCase):
+    def test_resolve_prints_a_retire_line_per_loser_and_the_consequences(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".git").mkdir()
+            self.assertEqual(run(root, "question", "Which store do we use?").returncode, 0)
+            for text in ("Use Postgres for storage", "Use SQLite for storage"):
+                made = run(root, "decision", text, "--choice", text.split()[1], "--cost", "none",
+                           "--answers", "q1", "--scope", ".")
+                self.assertEqual(made.returncode, 0, made.stderr)
+            self.assertEqual(run(root, "claim", "Postgres is installed on every host.", "--state", "accepted",
+                                 "--supports", "d2", "--scope", ".").returncode, 0)
+            result = run(root, "resolve", "q1", "--keep", "d1")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout.strip(), "d2.x1  retires d2")
+            self.assertIn("records citing d2 now owe review", result.stderr)
+            again = run(root, "resolve", "q1", "--keep", "d1")
+            self.assertEqual(again.returncode, 1)
+            self.assertIn("q1 is not conflicted", again.stderr)
+
+
 class RetireStrandedQuestionTests(unittest.TestCase):
     def check(self, answerer, *answerer_args):
         with tempfile.TemporaryDirectory() as tmp:

@@ -100,6 +100,45 @@ def refuse(entries: list[dict[str, Any]], line: dict[str, Any]) -> None:
         raise _error(line["id"], f"{line['retires']} is already superseded by {target['retired_by']}")
 
 
+def resolution_lines(
+    question: str, kept: str, losers: list[str] | None, **provenance: str
+) -> list[dict[str, Any]]:
+    """Retire lines that keep ``kept`` as the answer to ``question``.
+
+    With ``losers`` None the result is one marker that append_many expands
+    under its lock from the projection, so two concurrent resolves cannot both
+    succeed.
+    """
+    if losers is None:
+        return [{**make("", "", question=question, kept=kept, **provenance), "expand": True}]
+    return [
+        make(loser, f"conflict on {question} resolved for {kept}", question=question, kept=kept,
+             **provenance)
+        for loser in losers
+    ]
+
+
+def expand(entries: list[dict[str, Any]], marker: dict[str, Any]) -> list[dict[str, Any]]:
+    from docket.ledger import project
+
+    question, kept = marker["question"], marker["kept"]
+    by_id = {e["id"]: e for e in project(entries, validated=True)}
+    target = by_id.get(question)
+    if target is None or target["kind"] != "question":
+        raise _error("resolve", f"no question {question!r}")
+    conflict = target.get("conflict")
+    if not conflict:
+        raise _error("resolve", f"{question} is not conflicted")
+    if kept not in conflict or by_id[kept].get("retired_by"):
+        hint = ""
+        if all(by_id[ident].get("retired_by") for ident in conflict):
+            hint = f"; supersede one of {', '.join(conflict)} to revive it, then resolve again"
+        raise _error("resolve", f"{kept} does not answer {question}{hint}")
+    provenance = {k: marker[k] for k in ("author", "session", "branch")}
+    losers = [ident for ident in conflict if ident != kept]
+    return resolution_lines(question, kept, losers, **provenance)
+
+
 def consequences(projected: list[dict[str, Any]], target: str) -> tuple[list[str], list[str]]:
     """Current records citing the target, and questions only it was answering.
 

@@ -9,6 +9,7 @@ from docket.cli.correct import add_correct_parser
 from docket.cli.export import add_export_parser
 from docket.cli.feature_parser import add_feature_parser
 from docket.cli.lazy import lazy
+from docket.cli.resolve import add_resolve_parser
 from docket.cli.retire import add_retire_parser
 from docket.cli.review import add_review_parser
 from docket.ledger import KINDS, STATES, LedgerError
@@ -139,7 +140,7 @@ def main(argv: list[str] | None = None) -> int:
     sub = p.add_subparsers(
         dest="cmd",
         metavar=(
-            "{claim,decision,question,record,correct,review,retire,list,show,graph,export,context,where,"
+            "{claim,decision,question,record,correct,review,retire,resolve,list,show,graph,export,context,where,"
             "check,rebase,migrate,init,construct,feature,completion,update}"
         ),
     )
@@ -203,6 +204,7 @@ def main(argv: list[str] | None = None) -> int:
     add_correct_parser(sub)
     add_review_parser(sub)
     add_retire_parser(sub)
+    add_resolve_parser(sub)
 
     ls = sub.add_parser("list", help="list records")
     _add_filter_args(ls)

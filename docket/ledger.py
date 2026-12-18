@@ -860,7 +860,13 @@ def append_many(
         # would block against the lock this call already holds.
         entries = read(path, lock=False, strict=True)
         written: list[dict[str, Any]] = []
+        expanded: list[dict[str, Any]] = []
         for record in records:
+            if record.get("kind") == retirements.KIND and record.get("expand"):
+                expanded.extend(retirements.expand(entries, record))
+            else:
+                expanded.append(record)
+        for record in expanded:
             candidate = _batch_refs(copy.deepcopy(record), written)
             # Transient CLI marker: never a ledger field, so it goes before any validation.
             stated = candidate.pop("built_stated", False)
