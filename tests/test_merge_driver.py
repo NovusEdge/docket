@@ -12,7 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT))
 
-from docket import corrections, features, merge_driver, migrate, reviews  # noqa: E402
+from docket import corrections, features, ledger, merge_driver, migrate, retirements, reviews  # noqa: E402
 from docket.ledger import make_record, read  # noqa: E402
 
 
@@ -80,6 +80,17 @@ class DriverTests(unittest.TestCase):
         write(self.theirs, shared + [fix])
         self.assertEqual(merge_driver.run(self.base, self.ours, self.theirs), 0)
         self.assertEqual(read(self.ours)[-1]["id"], "c1.1")
+
+    def test_a_retire_line_and_a_supersession_of_one_record_merge(self):
+        shared = [claim("c1", "One"), claim("c2", "Two")]
+        line = retirements.make("c2", "Redundant.")
+        line["id"] = "c2.x1"
+        write(self.base, shared)
+        write(self.ours, shared + [line])
+        write(self.theirs, shared + [claim("c3", "Three", supersedes=["c2"], supersede_reason="restate")])
+        self.assertEqual(merge_driver.run(self.base, self.ours, self.theirs), 0)
+        merged = {e["id"]: e for e in ledger.project(read(self.ours))}
+        self.assertEqual(merged["c2"]["retired_by"], "c3")
 
     def test_both_sides_superseding_one_record_leaves_conflict_markers(self):
         shared = [claim("c1", "Shared")]
