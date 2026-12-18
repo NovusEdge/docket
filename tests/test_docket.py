@@ -1371,6 +1371,20 @@ class BatchEventLineTests(unittest.TestCase):
         self.assertIn("line 1", err)
         self.assertIn("words", err)
 
+    def test_an_unhashable_kind_is_a_clean_error(self):
+        code, _, err = self.record_batch({"kind": ["x"], "text": "Some four word text."})
+        self.assertEqual(code, 1)
+        self.assertNotIn("Traceback", err)
+        self.assertIn("line 1", err)
+
+    def test_a_correction_cannot_target_an_event_line(self):
+        code, _, err = self.record_batch(
+            {"kind": "retirement", "retires": "c2", "reason": "R."},
+            {"kind": "correction", "corrects": "@1", "fields": {"text": "x"}, "reason": "y"},
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("line 2: a correction can only target a record", err)
+
     def test_a_non_boolean_built_is_refused(self):
         code, _, err = self.record_batch(
             {"kind": "decision", "text": "Docket subsumes dominated sets.", "choice": "x",

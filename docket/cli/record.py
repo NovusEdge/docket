@@ -177,6 +177,8 @@ def _batch_event(
                     raise LedgerError("docket: a correction needs a non-empty fields object")
                 target = str(value.get("corrects", ""))
                 kind = _target_kind(target, earlier_kinds)
+                if kind in _EVENT_FIELDS:
+                    raise LedgerError("docket: a correction can only target a record")
                 line = corrections.make(
                     target,
                     corrections_fields(kind, fields),
@@ -212,7 +214,7 @@ def _batch_record(
     where = f"docket: line {line_number}"
     if not isinstance(value, dict):
         raise LedgerError(f"{where}: each line must be a JSON object")
-    if value.get("kind") in _EVENT_FIELDS:
+    if isinstance(value.get("kind"), str) and value["kind"] in _EVENT_FIELDS:
         return _batch_event(where, value, earlier_kinds or [])
     if "built" in value and not isinstance(value["built"], bool):
         raise LedgerError(f"{where}: built must be true or false")
