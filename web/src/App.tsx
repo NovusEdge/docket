@@ -1,13 +1,13 @@
+import { ReactFlowProvider } from '@xyflow/react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { DetailPanel } from '@/components/detail-panel'
+import { FloatingToolbar } from '@/components/floating-toolbar'
+import { RecordDrawer } from '@/components/record-drawer'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { SearchPalette } from '@/components/search-palette'
-import { TopBar } from '@/components/top-bar'
-import { GraphView } from '@/graph/graph-view'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import { GraphCanvas } from '@/graph/graph-canvas'
 import { buildCommands } from '@/lib/commands'
 import { explainEmpty, type EmptyState } from '@/lib/empty-state'
-import { graphInput } from '@/graph/elk-input'
-import { attentionCount, buildIndex, kindCounts, lineageOf, matchesFilter, needsAttention, scopedRecords, visibleRecords, type DocketRecord, type LedgerIndex } from '@/lib/model'
+import { attentionCount, buildIndex, kindCounts, matchesFilter, needsAttention, newestLinked, scopedRecords, visibleRecords, type DocketRecord, type LedgerIndex } from '@/lib/model'
 import { useTheme } from '@/lib/theme'
 import { dropMissing, parseState, writeState, type ViewState } from '@/lib/url-state'
 import { useLedger } from '@/lib/use-ledger'
@@ -20,7 +20,6 @@ export interface ViewProps {
   fresh: Set<string>
   filter: string
   onSelect(id: string): void
-  onLineage(id: string): void
 }
 
 export type ExportFn = (format: 'png' | 'svg') => void
@@ -28,10 +27,9 @@ export type ExportFn = (format: 'png' | 'svg') => void
 export default function App() {
   const { data, live, failed, updatedAt } = useLedger()
   const [raw, setState] = useState<ViewState>(() => parseState(location.search))
-  const [from, setFrom] = useState<ViewState['view']>('timeline')
   const [filter, setFilter] = useState('')
-  const [palette, setPalette] = useState(false)
   const [help, setHelp] = useState(false)
+  const [drawerOpen, setDrawerOpen] = useState(true)
   const pendingG = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   // Set by actions that change what is selected; the URL effect then pushes an entry instead of replacing.
   const pushNext = useRef(false)
@@ -42,23 +40,19 @@ export default function App() {
   const exportRef = useRef<ExportFn | null>(null)
 
   const ix = useMemo(() => buildIndex(data?.records ?? []), [data])
-  // Derived during render: a stale ?lineage= or ?selected= must never reach a view.
+  // Derived during render: a stale ?selected= must never reach a view.
   const state = data ? dropMissing(raw, ix) : raw
   const rows = useMemo(() => (data ? visibleRecords(data, state.hidden, state.attn) : []), [data, state.hidden, state.attn])
-  // The timeline drops non-matching rows; the graph keeps all of them and dims.
+  // The search box filters the timeline's rows as you type; in the graph it only finds a record to centre on.
   const needle = filter.trim().toLowerCase()
   const filtering = !!needle && state.view === 'timeline'
   const listed = useMemo(() => (filtering ? rows.filter(r => matchesFilter(r, needle)) : rows), [rows, needle, filtering])
   const scoped = useMemo(() => (data ? scopedRecords(data) : []), [data])
   const counts = useMemo(() => kindCounts(scoped), [scoped])
   const attention = useMemo(() => attentionCount(scoped), [scoped])
-  // The graph draws more than `rows` (retired records its links pull in) and less in lineage mode.
-  const drawn = useMemo(() => {
-    if (state.view !== 'graph' || !data) return null
-    const g = graphInput(ix, rows, state.lineage)
-    return g.nodes.length + g.unlinked.length
-  }, [ix, rows, state.view, state.lineage, data])
-  const lineageSize = useMemo(() => (state.lineage ? lineageOf(ix, state.lineage).size : 0), [ix, state.lineage])
+  // The graph needs a centre; without a selection it takes the newest record that has a link.
+  const root = state.selected ?? newestLinked(ix, rows)
+  const drawerId = state.view === 'graph' ? root : state.selected
 
   const patch = useCallback((p: Partial<ViewState>) => setState(s => ({ ...s, ...p })), [])
   const query = writeState(state)
@@ -95,6 +89,7 @@ export default function App() {
     const r = ix.byId.get(id)
     if (!r) return
     pushNext.current = push
+    setDrawerOpen(true)
     setState(s => {
       // Jumping to a record a filter hides turns that filter off.
       const hidden = new Set(s.hidden)
@@ -103,21 +98,10 @@ export default function App() {
       return { ...s, selected: id, hidden, attn: s.attn && needsAttention(r) }
     })
   }, [ix])
-  const openLineage = useCallback((id: string) => {
+  const showInGraph = useCallback((id: string) => {
     pushNext.current = true
-    setState(s => {
-      if (!s.lineage) setFrom(s.view)
-      return { ...s, view: 'graph', lineage: id, selected: id }
-    })
+    setState(s => ({ ...s, view: 'graph', selected: id }))
   }, [])
-  const exitLineage = useCallback(() => {
-    pushNext.current = true
-    setState(s => ({ ...s, lineage: null, view: from }))
-  }, [from])
-  const closePanel = useCallback(() => {
-    pushNext.current = true
-    patch({ selected: null })
-  }, [patch])
 
   useEffect(() => {
     const focusedRowId = () => (document.activeElement as HTMLElement | null)?.closest('[data-row]')?.getAttribute('data-row')
@@ -132,14 +116,13 @@ export default function App() {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
-        setPalette(true)
+        document.getElementById('search')?.focus()
         return
       }
       // Radix consumes the Escape that closes its dialog, but React re-registers this listener before the event reaches window.
-      if (e.defaultPrevented || palette || help) return
+      if (e.defaultPrevented || help) return
       if (e.key === 'Escape') {
-        if (state.lineage) exitLineage()
-        else closePanel()
+        setDrawerOpen(false)
         return
       }
       const t = e.target
@@ -149,20 +132,17 @@ export default function App() {
       if (pendingG.current) {
         clearTimeout(pendingG.current)
         pendingG.current = undefined
-        if (key === 't' || key === 'g') patch({ view: key === 't' ? 'timeline' : 'graph', lineage: null })
+        if (key === 't' || key === 'g') patch({ view: key === 't' ? 'timeline' : 'graph' })
         return
       }
       const inTimeline = state.view === 'timeline'
       const inRow = t instanceof HTMLElement && !!t.closest('[data-row]')
       if (key === '/') {
         e.preventDefault()
-        document.getElementById('filter')?.focus()
+        document.getElementById('search')?.focus()
       } else if (key === '?') setHelp(true)
       else if (key === 'g') pendingG.current = setTimeout(() => { pendingG.current = undefined }, 1000)
-      else if (key === 'l') {
-        const id = currentId()
-        if (id) openLineage(id)
-      } else if (inTimeline && (key === 'j' || (key === 'ArrowDown' && inRow))) {
+      else if (inTimeline && (key === 'j' || (key === 'ArrowDown' && inRow))) {
         e.preventDefault()
         step(1)
       } else if (inTimeline && (key === 'k' || (key === 'ArrowUp' && inRow))) {
@@ -172,39 +152,50 @@ export default function App() {
     }
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
-  }, [state.lineage, state.selected, state.view, palette, help, listed, exitLineage, closePanel, patch, select, openLineage])
+  }, [state.selected, state.view, help, listed, patch, select])
 
   const onEmptyAction = (does: NonNullable<EmptyState['action']>['does']) => {
     if (does === 'clear-filter') setFilter('')
     else if (does === 'show-attention-off') patch({ attn: false })
+    else if (does === 'open-timeline') patch({ view: 'timeline' })
     else patch({ hidden: new Set() })
   }
 
-  const props: ViewProps = { ix, rows: listed, state, fresh, filter, onSelect: select, onLineage: openLineage }
+  const props: ViewProps = { ix, rows: listed, state, fresh, filter, onSelect: select }
+  const empty = (s: EmptyState) => <div className="absolute inset-0 pt-16"><Empty state={s} onAction={onEmptyAction} /></div>
+  const emptyList = explainEmpty({ total: scoped.length, hidden: state.hidden, attn: state.attn, filter, listedBeforeFilter: rows.length })
   return (
-    <div className="flex h-full flex-col">
-      <TopBar
-        title={data?.title ?? ''} state={state} lineageSize={lineageSize} live={live} updatedAt={updatedAt}
-        shown={drawn ?? rows.length} matching={filtering ? listed.length : null} total={scoped.length} counts={counts} attention={attention}
-        filter={filter} theme={theme} onState={patch} onExitLineage={exitLineage} onFilter={setFilter}
-        onSearch={() => setPalette(true)} onTheme={setTheme}
-      />
-      <main className="flex min-h-0 flex-1">
-        <div className="relative min-w-0 flex-1">
-          {!data ? (failed ? <Empty state={UNREACHABLE} /> : <Skeleton />)
-            : listed.length === 0 && !state.lineage ? <Empty state={explainEmpty({ total: scoped.length, hidden: state.hidden, attn: state.attn, filter, listedBeforeFilter: rows.length })} onAction={onEmptyAction} />
-            : state.view === 'timeline' ? <TimelineView {...props} />
-            : <GraphView {...props} exportRef={exportRef} colorMode={theme} onDir={dir => patch({ dir })} onArr={arr => patch({ arr })} />}
+    <TooltipProvider delayDuration={200}>
+      <ReactFlowProvider>
+        <div className="relative h-full">
+          {!data ? <div className="absolute inset-0 pt-16">{failed ? <Empty state={UNREACHABLE} /> : <Skeleton />}</div>
+            : state.view === 'graph' ? (
+              root ? (
+                <GraphCanvas
+                  ix={ix} rows={rows} root={root} hops={state.hops} layout={state.layout} route={state.links} fresh={fresh}
+                  drawerOpen={drawerOpen && !!drawerId} colorMode={theme} exportRef={exportRef} onSelect={select}
+                />
+              ) : empty(rows.length ? NO_LINKS : emptyList)
+            )
+            : listed.length === 0 ? empty(emptyList)
+            : <div className="absolute inset-x-0 bottom-0 top-16"><TimelineView {...props} /></div>}
+          <FloatingToolbar
+            state={state} patch={patch} query={filter} onQuery={setFilter} records={scoped} onPick={select}
+            commands={buildCommands({ state, patch, theme, setTheme, showInGraph, copyLink: () => void navigator.clipboard?.writeText(location.href), exportGraph: state.view === 'graph' ? f => exportRef.current?.(f) : undefined })}
+            counts={counts} attention={attention} hasRecord={!!drawerId} drawerOpen={drawerOpen} onDrawer={setDrawerOpen}
+          />
+          {!live && updatedAt && (
+            <div role="status" className="fixed left-1/2 top-16 z-20 -translate-x-1/2 rounded-md bg-attn-bg px-3 py-1 text-attn">
+              Server not responding since {updatedAt}. Showing the last copy. Restart with <code className="font-mono">docket graph --web</code>.
+            </div>
+          )}
+          {drawerId && (
+            <RecordDrawer ix={ix} id={drawerId} open={drawerOpen} onOpenChange={setDrawerOpen} onJump={select} onShowInGraph={state.view === 'timeline' ? showInGraph : undefined} />
+          )}
+          <KeyHelp open={help} onOpenChange={setHelp} />
         </div>
-        {state.selected && <DetailPanel ix={ix} id={state.selected} onClose={closePanel} lineage={state.lineage} onJump={select} onLineage={openLineage} onExitLineage={exitLineage} />}
-      </main>
-      <KeyHelp open={help} onOpenChange={setHelp} />
-      <SearchPalette
-        open={palette} onOpenChange={setPalette} records={scoped} selected={state.selected} onPick={id => select(id)} onLineage={openLineage}
-        commands={buildCommands({ state, patch, theme, setTheme, openLineage, copyLink: () => void navigator.clipboard?.writeText(location.href), exportGraph: state.view === 'graph' ? f => exportRef.current?.(f) : undefined })}
-      />
-
-    </div>
+      </ReactFlowProvider>
+    </TooltipProvider>
   )
 }
 
@@ -212,6 +203,12 @@ const UNREACHABLE: EmptyState = {
   title: 'Cannot reach the docket server at this address.',
   body: 'Start it from the project with',
   command: 'docket graph --web',
+}
+
+const NO_LINKS: EmptyState = {
+  title: 'No record in view has a link.',
+  body: 'The Timeline lists every record.',
+  action: { label: 'Open the Timeline', does: 'open-timeline' },
 }
 
 function Empty({ state, onAction }: { state: EmptyState; onAction?(does: NonNullable<EmptyState['action']>['does']): void }) {
@@ -246,11 +243,9 @@ function Skeleton() {
 const KEYS: [string, string][] = [
   ['j  k  or  ↓  ↑', 'Move through rows'],
   ['Enter', 'Open the focused row'],
-  ['l', 'Lineage of the focused or open record'],
   ['g t  /  g g', 'Switch to Timeline / Graph'],
-  ['/', 'Filter'],
-  ['⌘K', 'Jump to a record'],
-  ['Esc', 'Close the panel, leave lineage'],
+  ['/  or  ⌘K', 'Search records and commands'],
+  ['Esc', 'Close the drawer'],
   ['?', 'This list'],
 ]
 

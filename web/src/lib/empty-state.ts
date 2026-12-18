@@ -1,6 +1,6 @@
 import type { Hidden } from './model'
 
-export type EmptyAction = 'clear-filter' | 'show-attention-off' | 'show-all-kinds'
+export type EmptyAction = 'clear-filter' | 'show-attention-off' | 'show-all-kinds' | 'open-timeline'
 export interface EmptyState { title: string; body: string; command?: string; action?: { label: string; does: EmptyAction } }
 
 const HIDDEN_NOUN = { claim: 'Claims', decision: 'Decisions', question: 'Questions', retired: 'Retired records' } as const

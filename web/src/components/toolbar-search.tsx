@@ -1,6 +1,5 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Kbd } from '@/components/ui/kbd'
 import { filterCommands, type PaletteCommand } from '@/lib/commands'
 import { isRetired, type DocketRecord } from '@/lib/model'
@@ -48,16 +47,16 @@ function RecordRow({ record, query, onPick }: { record: DocketRecord; query: str
   )
 }
 
-export function SearchPalette({ open, onOpenChange, records, selected, commands, onPick, onLineage }: {
-  open: boolean
-  onOpenChange(open: boolean): void
+export function ToolbarSearch({ query, onQuery, records, selected, commands, onPick }: {
+  /** Also the Timeline's row filter, so App owns it. */
+  query: string
+  onQuery(q: string): void
   records: DocketRecord[]
   selected?: string | null
   commands: PaletteCommand[]
   onPick(id: string): void
-  onLineage(id: string): void
 }) {
-  const [query, setQuery] = useState('')
+  const [open, setOpen] = useState(false)
   const [value, setValue] = useState('')
   const [recent, setRecent] = useState<string[]>(readRecent)
   const listRef = useRef<HTMLDivElement>(null)
@@ -72,7 +71,7 @@ export function SearchPalette({ open, onOpenChange, records, selected, commands,
   }, [selected])
 
   const byId = useMemo(() => new Map(records.map(r => [r.id, r])), [records])
-  const shown = useMemo(() => (query.trim() ? rankRecords(records, query) : recent.flatMap(id => byId.get(id) ?? [])), [records, byId, query, recent])
+  const shown = useMemo(() => (query.trim() ? rankRecords(records, query).slice(0, 50) : recent.flatMap(id => byId.get(id) ?? [])), [records, byId, query, recent])
   const shownCommands = useMemo(() => filterCommands(commands, query), [commands, query])
 
   // cmdk keeps the list's scroll offset when the results change, so a query typed
@@ -83,52 +82,48 @@ export function SearchPalette({ open, onOpenChange, records, selected, commands,
     listRef.current?.scrollTo({ top: 0 })
   }, [query, first, open])
 
-  const close = (next: boolean) => {
-    onOpenChange(next)
-    if (!next) setQuery('')
+  const leave = () => {
+    setOpen(false)
+    ;(document.activeElement as HTMLElement | null)?.blur()
   }
-  const pick = (id: string) => { onPick(id); close(false) }
-
-  const onKeyDown = (e: KeyboardEvent) => {
-    if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey) || !byId.has(value)) return
-    e.preventDefault()
-    onLineage(value)
-    close(false)
-  }
+  const pick = (id: string) => { onPick(id); onQuery(''); leave() }
 
   return (
-    <Dialog open={open} onOpenChange={close}>
-      <DialogContent showCloseButton={false} className="top-[16%] w-[640px] translate-y-0 gap-0 overflow-hidden rounded-lg p-0 sm:max-w-[640px]">
-        <DialogTitle className="sr-only">Search</DialogTitle>
-        <DialogDescription className="sr-only">Search records by id or text, or run a command.</DialogDescription>
-        <Command shouldFilter={false} value={value} onValueChange={setValue} onKeyDown={onKeyDown}>
-          <CommandInput value={query} onValueChange={setQuery} placeholder="Search records or run a command" className="h-11 text-[14px]" />
-          <CommandList ref={listRef} className="max-h-[min(440px,55vh)]">
-            <CommandEmpty>{query.trim() ? 'No record or command matches.' : 'Nothing viewed yet.'}</CommandEmpty>
-            {shown.length > 0 && (
-              <CommandGroup heading={query.trim() ? `Records · ${shown.length}` : 'Recently viewed'}>
-                {shown.map(r => <RecordRow key={r.id} record={r} query={query} onPick={() => pick(r.id)} />)}
-              </CommandGroup>
-            )}
-            {shownCommands.length > 0 && (
-              <CommandGroup heading="Commands">
-                {shownCommands.map(c => (
-                  <CommandItem key={c.label} value={`cmd:${c.label}`} onSelect={() => { close(false); c.run() }} className={ITEM}>
-                    <span className="flex-1">{c.label}</span>
-                    {c.keys && <Kbd>{c.keys}</Kbd>}
-                  </CommandItem>
-                ))}
-              </CommandGroup>
-            )}
-          </CommandList>
-        </Command>
-        <div className="flex gap-4 border-t border-rule px-3 py-2 text-xs text-ink-3">
-          <span><Kbd>↑</Kbd> <Kbd>↓</Kbd> move</span>
-          <span><Kbd>Enter</Kbd> open</span>
-          <span><Kbd>⌘</Kbd> <Kbd>Enter</Kbd> lineage</span>
-          <span><Kbd>Esc</Kbd> close</span>
-        </div>
-      </DialogContent>
-    </Dialog>
+    <Command
+      shouldFilter={false} value={value} onValueChange={setValue} className="relative w-60 overflow-visible bg-transparent"
+      onKeyDown={e => {
+        if (e.key !== 'Escape') return
+        // The app's Escape closes the drawer; this one only leaves the search.
+        e.preventDefault()
+        onQuery('')
+        leave()
+      }}
+    >
+      <CommandInput
+        id="search" value={query} placeholder="Search" aria-label="Search records or run a command" className="h-8"
+        onValueChange={q => { onQuery(q); setOpen(true) }} onFocus={() => setOpen(true)} onBlur={() => setOpen(false)}
+      />
+      {open && (
+        // preventDefault keeps focus in the input, so a click on a result lands before blur closes the list.
+        <CommandList ref={listRef} onMouseDown={e => e.preventDefault()} className="absolute left-0 top-10 z-40 max-h-[min(440px,60vh)] w-[min(560px,90vw)] rounded-md border border-rule bg-paper p-1 shadow-lg">
+          <CommandEmpty>{query.trim() ? 'No record or command matches.' : 'Nothing viewed yet.'}</CommandEmpty>
+          {shown.length > 0 && (
+            <CommandGroup heading={query.trim() ? `Records · ${shown.length}` : 'Recently viewed'}>
+              {shown.map(r => <RecordRow key={r.id} record={r} query={query} onPick={() => pick(r.id)} />)}
+            </CommandGroup>
+          )}
+          {shownCommands.length > 0 && (
+            <CommandGroup heading="Commands">
+              {shownCommands.map(c => (
+                <CommandItem key={c.label} value={`cmd:${c.label}`} onSelect={() => { leave(); c.run() }} className={ITEM}>
+                  <span className="flex-1">{c.label}</span>
+                  {c.keys && <Kbd>{c.keys}</Kbd>}
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          )}
+        </CommandList>
+      )}
+    </Command>
   )
 }

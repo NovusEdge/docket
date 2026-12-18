@@ -5,17 +5,17 @@ import { DEFAULT_STATE, type ViewState } from './url-state'
 const build = (state: Partial<ViewState> = {}, over: Partial<Parameters<typeof buildCommands>[0]> = {}) => {
   const patch = vi.fn()
   const setTheme = vi.fn()
-  const openLineage = vi.fn()
-  const commands = buildCommands({ state: { ...DEFAULT_STATE, ...state }, patch, theme: 'system', setTheme, openLineage, copyLink: vi.fn(), ...over })
+  const showInGraph = vi.fn()
+  const commands = buildCommands({ state: { ...DEFAULT_STATE, ...state }, patch, theme: 'system', setTheme, showInGraph, copyLink: vi.fn(), ...over })
   const find = (label: string) => commands.find(c => c.label === label)!
-  return { commands, find, patch, setTheme, openLineage }
+  return { commands, find, patch, setTheme, showInGraph }
 }
 
 describe('buildCommands', () => {
   test('switches to the view that is not showing', () => {
     const t = build({ view: 'timeline' })
     t.find('Switch to Graph view').run()
-    expect(t.patch).toHaveBeenCalledWith({ view: 'graph', lineage: null })
+    expect(t.patch).toHaveBeenCalledWith({ view: 'graph' })
     expect(build({ view: 'graph' }).find('Switch to Timeline view')).toBeDefined()
   })
 
@@ -28,11 +28,12 @@ describe('buildCommands', () => {
     expect(t.patch).toHaveBeenLastCalledWith({ hidden: new Set() })
   })
 
-  test('lineage appears only with a selected record', () => {
-    expect(build().commands.some(c => c.label.startsWith('Show lineage'))).toBe(false)
-    const t = build({ selected: 'd157' })
-    t.find('Show lineage of d157').run()
-    expect(t.openLineage).toHaveBeenCalledWith('d157')
+  test('show in graph appears only for a record selected in the timeline', () => {
+    expect(build({ view: 'timeline' }).commands.some(c => c.label.endsWith('in the graph'))).toBe(false)
+    expect(build({ view: 'graph', selected: 'd157' }).commands.some(c => c.label.endsWith('in the graph'))).toBe(false)
+    const t = build({ view: 'timeline', selected: 'd157' })
+    t.find('Show d157 in the graph').run()
+    expect(t.showInGraph).toHaveBeenCalledWith('d157')
   })
 
   test('needs-attention toggles by its current state', () => {

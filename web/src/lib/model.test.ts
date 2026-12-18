@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { attentionCount, attentionMarks, buildIndex, chipsFor, needsAttention, matchesFilter, kindCounts, inLinks, linkCount, lineageOf, outLinks, problemsOf, scopedRecords, visibleRecords, type DocketRecord } from './model'
+import { attentionCount, attentionMarks, buildIndex, chipsFor, needsAttention, matchesFilter, kindCounts, inLinks, linkCount, newestLinked, outLinks, problemsOf, scopedRecords, visibleRecords, type DocketRecord } from './model'
 
 const rec = (id: string, extra: Partial<DocketRecord> = {}): DocketRecord => ({
   id, kind: id.startsWith('c') ? 'claim' : id.startsWith('q') ? 'question' : 'decision',
@@ -45,21 +45,13 @@ describe('visibleRecords', () => {
   })
 })
 
-describe('lineageOf', () => {
-  test("follows the whole supersession chain both ways and the record's direct links", () => {
-    const ix = buildIndex([
-      rec('c1'), rec('c2'), rec('q1'),
-      rec('d1', { supports: [['c1']] }),
-      rec('d2', { supersedes: ['d1'], answers: ['q1'] }),
-      rec('d3', { supersedes: ['d2'], supports: [['c2']] }),
-      rec('d4', { supports: [['d2']] }),
-      rec('d5'),
-    ])
-    expect([...lineageOf(ix, 'd2')].sort()).toEqual(['d1', 'd2', 'd3', 'd4', 'q1'])
+describe('newestLinked', () => {
+  const ix = buildIndex([rec('c1'), rec('d1', { supports: [['c1']] }), rec('d2')])
+  test('takes the first row, newest first, that has a link', () => {
+    expect(newestLinked(ix, [rec('d2'), rec('d1'), rec('c1')])).toBe('d1')
   })
-
-  test('an unknown id has an empty lineage', () => {
-    expect(lineageOf(buildIndex([rec('d1')]), 'd99').size).toBe(0)
+  test('is null when no row has a link', () => {
+    expect(newestLinked(ix, [rec('d2')])).toBeNull()
   })
 })
 

@@ -62,6 +62,9 @@ export const inLinks = (ix: LedgerIndex, id: string) => ix.in.get(id) ?? []
 export const neighbours = (ix: LedgerIndex, id: string) => [...outLinks(ix, id), ...inLinks(ix, id)]
 export const otherEnd = (l: Link, id: string) => (l.from === id ? l.to : l.from)
 
+/** The graph's centre when nothing is selected: the first of `rows` (newest first) that has a link. */
+export const newestLinked = (ix: LedgerIndex, rows: DocketRecord[]) => rows.find(r => neighbours(ix, r.id).length > 0)?.id ?? null
+
 /** `needle` is already trimmed and lower-cased. */
 export const matchesFilter = (r: DocketRecord, needle: string) => r.id.includes(needle) || r.text.toLowerCase().includes(needle)
 
@@ -78,27 +81,6 @@ export function visibleRecords(p: Payload, hidden: Hidden, attention = false): D
   return scopedRecords(p)
     .filter(r => !hidden.has(r.kind) && !(hidden.has('retired') && isRetired(r)) && (!attention || needsAttention(r)))
     .sort((a, b) => b.ts.localeCompare(a.ts) || b.id.localeCompare(a.id))
-}
-
-// The record, its supersession chain in both directions, the record's own
-// links, and every non-support link of the chain. Support links of other
-// chain members are left out: hubs would pull in half the ledger.
-export function lineageOf(ix: LedgerIndex, id: string): Set<string> {
-  if (!ix.byId.has(id)) return new Set()
-  const set = new Set([id])
-  const stack = [id]
-  while (stack.length) {
-    const x = stack.pop()!
-    for (const l of neighbours(ix, x)) {
-      const y = otherEnd(l, x)
-      if (l.kind === 'sup' && !set.has(y)) {
-        set.add(y)
-        stack.push(y)
-      }
-    }
-  }
-  for (const x of [...set]) for (const l of neighbours(ix, x)) if (x === id || l.kind !== 'supp') set.add(otherEnd(l, x))
-  return set
 }
 
 export type Chip =
