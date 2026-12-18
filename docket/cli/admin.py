@@ -1,8 +1,7 @@
 """Commands that repair or inspect a store: rebase, migrate, check, init.
 
 docket completion and docket update live in docket.cli.completion and
-docket.cli.selfupdate, which keeps this file under the 300 line limit. Neither
-of those reads a ledger.
+docket.cli.selfupdate. Neither of those reads a ledger.
 """
 
 from __future__ import annotations

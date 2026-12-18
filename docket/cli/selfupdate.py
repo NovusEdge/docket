@@ -1,7 +1,7 @@
 """docket update: replace this copy of docket with a newer one.
 
-Split from docket.cli.admin to keep that file under the 300 line limit. Every
-other command there repairs or inspects a ledger. This one runs an installer.
+Every other command there repairs or inspects a ledger. This one runs an
+installer.
 """
 
 from __future__ import annotations

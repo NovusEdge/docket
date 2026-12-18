@@ -1,7 +1,6 @@
 """Reading a projected record: coercion, state, identity, scope.
 
-Split from docket.context to keep that file under the 300 line limit. Every
-other context module reads a record through these, so a record field is
+Every other context module reads a record through these, so a record field is
 coerced the same way wherever it is read.
 """
 

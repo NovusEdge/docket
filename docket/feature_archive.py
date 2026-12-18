@@ -1,7 +1,4 @@
-"""Move closed feature events into a dated file.
-
-Split out of docket.features to keep that file under the 300 line limit.
-"""
+"""Move closed feature events into a dated file."""
 
 from __future__ import annotations
 

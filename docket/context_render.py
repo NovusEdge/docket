@@ -1,7 +1,6 @@
 """Turning one record, or one briefing header, into text.
 
-Split from docket.context to keep that file under the 300 line limit. Nothing
-here decides what to print, only how a chosen record reads.
+Nothing here decides what to print, only how a chosen record reads.
 """
 
 from __future__ import annotations

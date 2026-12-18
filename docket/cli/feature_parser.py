@@ -1,7 +1,6 @@
 """Argparse wiring for the feature command group.
 
-Split from docket.cli.feature to keep that file under the 300 line limit. The
-handlers live there; this file only declares the flags that reach them.
+The handlers live there; this file only declares the flags that reach them.
 """
 
 from __future__ import annotations

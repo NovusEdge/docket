@@ -1,8 +1,7 @@
 """What changed since a baseline record.
 
-Split from docket.context to keep that file under the 300 line limit. A delta
-answers a resumed session, so it has no budget tiers and no selection: every
-changed record appears, in full text or as one index line.
+A delta answers a resumed session, so it has no budget tiers and no selection:
+every changed record appears, in full text or as one index line.
 """
 
 from __future__ import annotations

@@ -1,7 +1,7 @@
 """Which records a briefing selects, and why.
 
-Split from docket.context to keep that file under the 300 line limit. Nothing
-here renders anything: a function returns a score, a relation, or a reason.
+Nothing here renders anything: a function returns a score, a relation, or a
+reason.
 """
 
 from __future__ import annotations

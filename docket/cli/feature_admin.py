@@ -1,6 +1,5 @@
 """Store maintenance for the feature command group: remap and gc.
 
-Split from docket.cli.feature to keep that file under the 300 line limit.
 These two verbs maintain the store itself. Every other verb records or reads
 one feature.
 """

@@ -1,9 +1,9 @@
 """The character budget: which selected records reach the page.
 
-Split from docket.context to keep that file under the 300 line limit. The
-selection layer decides what a briefing wants to say. This decides how much of
-it fits, and it is the only part that has to be fast: the admission trial runs
-once per candidate, so anything O(n) inside it makes the whole build O(n^2).
+The selection layer decides what a briefing wants to say. This decides how much
+of it fits, and it is the only part that has to be fast: the admission trial
+runs once per candidate, so anything O(n) inside it makes the whole build
+O(n^2).
 """
 
 from __future__ import annotations
