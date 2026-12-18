@@ -6,7 +6,15 @@ from typing import Any
 
 from docket import corrections, env, retirements, reviews
 from docket.cli.correct import corrections_fields
-from docket.ledger import LedgerError, append, append_many, make_record, reasoning_hints
+from docket.ledger import (
+    LedgerError,
+    append,
+    append_many,
+    make_record,
+    project,
+    read,
+    reasoning_hints,
+)
 from docket.recording import (
     check_headline,
     normalize_batch_line,
@@ -106,6 +114,32 @@ def _summary(entry: dict[str, Any]) -> str:
     return f"{entry['state']}  {entry['text']}"
 
 
+def _reopened(before: list[dict[str, Any]], path: Any, written: list[dict[str, Any]]) -> list[str]:
+    """Notes for questions a write left open by superseding their only answer.
+
+    ``before`` is the projection taken ahead of the write; the state after it
+    is read back, so a question another record answers in the same write or
+    still answers stays quiet.
+    """
+    after = {e["id"]: e for e in project(read(path), validated=True)}
+    by_id = {e["id"]: e for e in before}
+    notes: dict[str, str] = {}
+    for entry in written:
+        for old in entry.get("supersedes") or ():
+            for question in by_id.get(old, {}).get("answers", []):
+                if (
+                    question not in entry.get("answers", [])
+                    and by_id[question]["state"] == "resolved"
+                    and after[question]["state"] == "open"
+                ):
+                    notes.setdefault(
+                        question,
+                        f"docket: {entry['id']}: {question} is open again; it was answered by "
+                        f"{old}. Pass --answers {question} to keep it answered.",
+                    )
+    return list(notes.values())
+
+
 def _report(
     entries: list[dict[str, Any]], stated: list[frozenset[str]], *, as_json: bool, dry_run: bool
 ) -> None:
@@ -132,6 +166,11 @@ def _report(
         )
 
 
+def _print_notes(notes: list[str]) -> None:
+    for note in notes:
+        print(note, file=sys.stderr)
+
+
 def _append_cli(kind: str, args: argparse.Namespace) -> int:
     try:
         if args.supersede_reason and not args.supersedes:
@@ -154,11 +193,15 @@ def _append_cli(kind: str, args: argparse.Namespace) -> int:
         entry["id"] = ""
         if kind == "decision" and (args.built or args.not_built):
             entry["built_stated"] = True
-        entry = append(env.ledger_path(), entry, dry_run=args.dry_run)
+        path = env.ledger_path()
+        before = project(read(path), validated=True) if entry["supersedes"] else []
+        entry = append(path, entry, dry_run=args.dry_run)
+        notes = [] if args.dry_run or not before else _reopened(before, path, [entry])
     except (LedgerError, OSError, json.JSONDecodeError) as exc:
         print(str(exc), file=sys.stderr)
         return 1
     _report([entry], [stated], as_json=args.json, dry_run=args.dry_run)
+    _print_notes(notes)
     return 0
 
 
@@ -265,11 +308,16 @@ def cmd_record(args: argparse.Namespace) -> int:
             stated.append(given)
         if not records:
             raise LedgerError("docket: record: no records in the input")
-        written = append_many(env.ledger_path(), records, dry_run=args.dry_run)
+        path = env.ledger_path()
+        supersedes = any(r.get("supersedes") for r in records)
+        before = project(read(path), validated=True) if supersedes else []
+        written = append_many(path, records, dry_run=args.dry_run)
+        notes = [] if args.dry_run or not before else _reopened(before, path, written)
     except (LedgerError, OSError) as exc:
         print(str(exc), file=sys.stderr)
         return 1
     _report(written, stated, as_json=args.json, dry_run=args.dry_run)
+    _print_notes(notes)
     return 0
 
 

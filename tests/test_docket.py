@@ -1103,6 +1103,89 @@ class RetireStrandedQuestionTests(unittest.TestCase):
         self.check("decision", "Use Postgres for storage", "--choice", "Postgres", "--cost", "none")
 
 
+class ReopenNoteTests(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.root = Path(self._tmp.name)
+        (self.root / ".git").mkdir()
+        self.assertEqual(run(self.root, "question", "Which store do we use?").returncode, 0)
+        self.assertEqual(self.answer("Use Postgres for storage", "--answers", "q1").returncode, 0)
+
+    def answer(self, text, *extra):
+        return run(
+            self.root,
+            "decision",
+            text,
+            "--choice",
+            text.split()[1],
+            "--cost",
+            "none",
+            "--scope",
+            ".",
+            *extra,
+        )
+
+    def test_superseding_the_only_answer_says_the_question_is_open_again(self):
+        result = self.answer(
+            "Use SQLite for storage", "--supersedes", "d1", "--supersede-reason", "restate"
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("q1 is open again", result.stderr)
+        self.assertIn("--answers q1", result.stderr)
+
+    def test_repeating_answers_keeps_it_quiet(self):
+        result = self.answer(
+            "Use SQLite for storage",
+            "--answers",
+            "q1",
+            "--supersedes",
+            "d1",
+            "--supersede-reason",
+            "restate",
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("open again", result.stderr)
+
+    def test_a_question_another_record_still_answers_stays_quiet(self):
+        other = run(
+            self.root,
+            "claim",
+            "Postgres is installed everywhere.",
+            "--state",
+            "accepted",
+            "--answers",
+            "q1",
+            "--scope",
+            ".",
+        )
+        self.assertEqual(other.returncode, 0, other.stderr)
+        result = self.answer(
+            "Use MySQL for storage", "--supersedes", "d1", "--supersede-reason", "restate"
+        )
+        self.assertNotIn("open again", result.stderr)
+
+    def test_a_batch_note_names_the_question(self):
+        line = json.dumps(
+            {
+                "kind": "decision",
+                "text": "Use SQLite for storage",
+                "choice": "SQLite",
+                "alternatives": ["Postgres"],
+                "rationale": "Simpler to run.",
+                "cost_if_wrong": "none",
+                "scope": ["."],
+                "supersedes": ["d1"],
+                "supersede_reason": "restate",
+            }
+        )
+        batch = self.root / "batch.jsonl"
+        batch.write_text(line + "\n")
+        result = run(self.root, "record", str(batch))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("q1 is open again", result.stderr)
+
+
 class UnbuiltCliTests(unittest.TestCase):
     def test_not_built_shows_in_list_show_and_where(self):
         with tempfile.TemporaryDirectory() as tmp:
