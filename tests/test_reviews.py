@@ -106,5 +106,19 @@ class ReviewRebaseTests(unittest.TestCase):
             self.assertEqual(line["grounds"], {"c1": "c3"})
 
 
+class ReviewRefuseRetiredTests(unittest.TestCase):
+    def test_refuse_pins_the_retire_line(self):
+        from docket import retirements
+
+        claim = lambda ident, **kw: ledger.make_record(  # noqa: E731
+            "claim", f"Claim {ident}.", author="t", record_id=ident, state="accepted", **kw
+        )
+        line = retirements.make("c1", "In the code.")
+        line["id"] = "c1.x1"
+        review = {"id": "c2.r1", "reviews": "c2", "grounds": {}}
+        reviews.refuse([claim("c1"), claim("c2", supports=[["c1"]]), line], review)
+        self.assertEqual(review["grounds"], {"c1": "c1.x1"})
+
+
 if __name__ == "__main__":
     unittest.main()

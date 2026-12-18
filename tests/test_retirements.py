@@ -76,5 +76,120 @@ class RetirementValidationTests(unittest.TestCase):
         self.assertNotIn("question", retirements.make("c1", "Why."))
 
 
+class RetirementProjectionTests(unittest.TestCase):
+    def project(self, *lines):
+        return {e["id"]: e for e in ledger.project(list(lines))}
+
+    def test_the_target_is_retired_with_its_reason(self):
+        out = self.project(claim("c1"), retire("c1.x1", "c1", reason="In the code."))
+        self.assertEqual(out["c1"]["retired_by"], "c1.x1")
+        self.assertEqual(out["c1"]["retired_reason"], "In the code.")
+        self.assertNotIn("c1.x1", out)
+
+    def test_other_records_gain_no_key(self):
+        out = self.project(claim("c1"), claim("c2"), retire("c1.x1", "c1"))
+        self.assertNotIn("retired_reason", out["c2"])
+
+    def test_a_citer_holds_and_is_flagged_retired(self):
+        out = self.project(claim("c1"), claim("c2", supports=[["c1"]]), retire("c1.x1", "c1"))
+        self.assertEqual(out["c2"]["support"], "flagged")
+        self.assertEqual(
+            out["c2"]["review_owed"], [{"ground": "c1", "head": "c1.x1", "because": "retired"}]
+        )
+
+    def test_an_answers_link_does_not_flag(self):
+        question = ledger.make_record("question", "Is it fast?", author="t", record_id="q1")
+        out = self.project(question, claim("c1", answers=["q1"]), retire("q1.x1", "q1"))
+        self.assertEqual(out["c1"]["support"], "clean")
+
+    def test_a_review_of_the_retire_line_clears_it(self):
+        review = {
+            "schema": ledger.SCHEMA, "kind": "review", "id": "c2.r1", "reviews": "c2",
+            "grounds": {"c1": "c1.x1"}, "note": "", "ts": "2026-12-19T00:00:00+00:00",
+            "author": "t", "session": "", "branch": "",
+        }
+        out = self.project(claim("c1"), claim("c2", supports=[["c1"]]), retire("c1.x1", "c1"), review)
+        self.assertEqual(out["c2"]["support"], "clean")
+
+    def test_an_older_pin_on_the_chain_does_not_waive_it(self):
+        old = {
+            "schema": ledger.SCHEMA, "kind": "review", "id": "c3.r1", "reviews": "c3",
+            "grounds": {"c1": "c2"}, "note": "", "ts": "2026-12-19T00:00:00+00:00",
+            "author": "t", "session": "", "branch": "",
+        }
+        out = self.project(
+            claim("c1"), claim("c2", supersedes=["c1"]), claim("c3", supports=[["c1"]]),
+            old, retire("c2.x1", "c2"),
+        )
+        self.assertEqual(out["c3"]["support"], "flagged")
+        self.assertEqual(out["c3"]["review_owed"][0]["head"], "c2.x1")
+
+    def test_a_retired_record_passes_on_no_inherited_flag(self):
+        out = self.project(
+            claim("c1", state="unassessed"), claim("c2", supports=[["c1"]]),
+            claim("c3", supports=[["c2"]]), retire("c2.x1", "c2"),
+        )
+        self.assertEqual(out["c3"]["review_owed"], [{"ground": "c2", "head": "c2.x1", "because": "retired"}])
+
+    def test_a_retired_unsupported_record_still_withdraws_its_ground(self):
+        out = self.project(
+            claim("c1", state="rejected"), claim("c2", supports=[["c1"]]),
+            claim("c3", supports=[["c2"]]), retire("c2.x1", "c2"),
+        )
+        self.assertEqual(out["c3"]["support"], "unsupported")
+
+    def test_a_line_retired_answer_stops_resolving(self):
+        question = ledger.make_record("question", "Is it fast?", author="t", record_id="q1")
+        out = self.project(question, claim("c1", answers=["q1"]), retire("c1.x1", "c1"))
+        self.assertEqual(out["q1"]["state"], "open")
+
+    def test_a_line_retired_prerequisite_keeps_the_decision_applicable(self):
+        decision = ledger.make_record(
+            "decision", "Docket ships it.", choice="Ship.", author="t", record_id="d1",
+            depends_on=["c1"],
+        )
+        out = self.project(claim("c1"), decision, retire("c1.x1", "c1"))
+        self.assertTrue(out["d1"]["applicable"])
+        self.assertEqual(out["d1"]["review_owed"][0]["because"], "retired")
+
+    def test_supersession_wins_when_it_comes_first(self):
+        out = self.project(claim("c1"), claim("c2", supersedes=["c1"]), retire("c1.x1", "c1"))
+        self.assertEqual(out["c1"]["retired_by"], "c2")
+        self.assertNotIn("retired_reason", out["c1"])
+
+    def test_supersession_wins_when_it_comes_after(self):
+        out = self.project(
+            claim("c1"), claim("c2", supports=[["c1"]]), retire("c1.x1", "c1"),
+            claim("c3", supersedes=["c1"], supersede_reason="restate"),
+        )
+        self.assertEqual(out["c1"]["retired_by"], "c3")
+        self.assertNotIn("retired_reason", out["c1"])
+        self.assertEqual(out["c3"]["retired_by"], "")
+        self.assertEqual(out["c2"]["support"], "clean")
+
+    def test_the_first_retire_line_wins(self):
+        out = self.project(claim("c1"), retire("c1.x1", "c1", reason="A."), retire("c1.x2", "c1", reason="B."))
+        self.assertEqual((out["c1"]["retired_by"], out["c1"]["retired_reason"]), ("c1.x1", "A."))
+
+    def test_an_older_reader_skips_the_line_and_warns(self):
+        import contextlib
+        import io
+        import json
+        import tempfile
+        from unittest import mock
+
+        lines = [claim("c1"), retire("c1.x1", "c1")]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "ledger.jsonl"
+            path.write_text("".join(json.dumps(line) + "\n" for line in lines), encoding="utf-8")
+            with mock.patch.dict(ledger._LINE_FIELDS):
+                del ledger._LINE_FIELDS[retirements.KIND]
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err):
+                    entries = ledger.read(path)
+        self.assertEqual([e["id"] for e in entries], ["c1"])
+        self.assertIn("newer docket", err.getvalue())
+
+
 if __name__ == "__main__":
     unittest.main()

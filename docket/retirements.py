@@ -9,6 +9,7 @@ a branch that superseded a record another branch retired still merges.
 from __future__ import annotations
 
 import copy
+from collections.abc import Mapping
 from datetime import datetime, timezone
 from typing import Any
 
@@ -65,6 +66,17 @@ def validate(record: dict[str, Any], prefix: Prefix | None) -> dict[str, Any]:
     if number <= prefix.retire_counts.get(target_id, 0):
         raise _error(ident, "retirement numbers must increase for each record; gaps are allowed")
     return copy.deepcopy(record)
+
+
+def effective(lines: list[dict[str, Any]], superseded: Mapping[str, str]) -> dict[str, dict[str, Any]]:
+    """Each target's first retire line, unless supersession already retired it."""
+    result: dict[str, dict[str, Any]] = {}
+    for line in lines:
+        target = line["retires"]
+        if target in superseded or target in result:
+            continue
+        result[target] = line
+    return result
 
 
 def allocate(entries: list[dict[str, Any]], target: str) -> str:

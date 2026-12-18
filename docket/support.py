@@ -49,8 +49,13 @@ def evaluate(
     entries: list[dict[str, Any]],
     retired: Mapping[str, str],
     applicable: Mapping[str, bool],
+    line_retired: Mapping[str, str] | None = None,
 ) -> dict[str, dict[str, Any]]:
-    """Support status for every claim and decision in folded ``entries``."""
+    """Support status for every claim and decision in folded ``entries``.
+
+    ``line_retired`` maps a record retired by a retire line to that line's id.
+    """
+    line_retired = line_retired or {}
     by_id = {entry["id"]: entry for entry in entries}
     reason_of = {entry["id"]: entry.get("supersede_reason", DEFAULT_REASON) for entry in entries}
     graded = [entry for entry in entries if entry["kind"] in ("claim", "decision")]
@@ -67,16 +72,23 @@ def evaluate(
     def ground(owner: str, cited: str, level: Mapping[str, int]) -> tuple[int, str, str]:
         head, crossed = head_of(cited, retired, reason_of)
         target = by_id[head]
+        line = line_retired.get(head)
+        own_head = line or head
         value, because = CLEAN, ""
         for applies, to, why in (
             ("reverse" in crossed, UNSUPPORTED, "reverse"),
             (target["state"] in ("rejected", "revoked"), UNSUPPORTED, target["state"]),
             (level.get(head) == UNSUPPORTED, UNSUPPORTED, "unsupported"),
-            (head in circular, FLAGGED, "circular"),
+            (line is not None, FLAGGED, "retired"),
+            (line is None and head in circular, FLAGGED, "circular"),
             ("revise" in crossed, FLAGGED, "revise"),
             (target["state"] in ("unassessed", "disputed"), FLAGGED, target["state"]),
-            (target["kind"] == "decision" and applicable.get(head) is False, FLAGGED, "blocked"),
-            (level.get(head) == FLAGGED, FLAGGED, "flagged"),
+            (
+                line is None and target["kind"] == "decision" and applicable.get(head) is False,
+                FLAGGED,
+                "blocked",
+            ),
+            (line is None and level.get(head) == FLAGGED, FLAGGED, "flagged"),
         ):
             if applies and to < value:
                 value, because = to, why
@@ -87,25 +99,30 @@ def evaluate(
         # A circular head sits at FLAGGED as an owned cause, but is inherited
         # when the greatest fixed point also flags it. `high` exists whenever
         # `circular` is non-empty.
-        if value == FLAGGED and (cited, head) in pins[owner]:
+        # A retired head is pinned by its retire line, so a pin taken before the
+        # retirement does not waive it.
+        if value == FLAGGED and (cited, own_head) in pins[owner]:
             value, because = CLEAN, ""
-            if target["kind"] == "decision" and applicable.get(head) is False:
+            if line is None and target["kind"] == "decision" and applicable.get(head) is False:
                 value, because = FLAGGED, "blocked"
-            elif level.get(head) == FLAGGED and (head not in circular or high[head] == FLAGGED):
+            elif line is None and level.get(head) == FLAGGED and (
+                head not in circular or high[head] == FLAGGED
+            ):
                 value, because = FLAGGED, "flagged"
-        return value, head, because
+        return value, own_head, because
 
-    def prerequisites(entry: Mapping[str, Any]) -> list[tuple[str, str]]:
-        """Revised prerequisites the decision has not reviewed; reversals block instead."""
+    def prerequisites(entry: Mapping[str, Any]) -> list[tuple[str, str, str]]:
+        """Revised or retired prerequisites the decision has not reviewed; reversals block instead."""
         owed = []
         for cited in entry.get("depends_on", []):
             head, crossed = head_of(cited, retired, reason_of)
-            if (
-                "revise" in crossed
-                and "reverse" not in crossed
-                and (cited, head) not in pins[entry["id"]]
-            ):
-                owed.append((cited, head))
+            if "reverse" in crossed:
+                continue
+            line = line_retired.get(head)
+            if line is not None and (cited, line) not in pins[entry["id"]]:
+                owed.append((cited, line, "retired"))
+            elif "revise" in crossed and (cited, head) not in pins[entry["id"]]:
+                owed.append((cited, head, "revise"))
         return owed
 
     def record_level(entry: Mapping[str, Any], level: Mapping[str, int]) -> int:
@@ -169,8 +186,8 @@ def evaluate(
                     if item not in lost:
                         lost.append(item)
         if status == FLAGGED:
-            for cited, head in prerequisites(entry):
-                item = {"ground": cited, "head": head, "because": "revise"}
+            for cited, head, because in prerequisites(entry):
+                item = {"ground": cited, "head": head, "because": because}
                 if item not in owed:
                     owed.append(item)
         result[entry["id"]] = {"support": NAMES[status], "review_owed": owed, "lost_grounds": lost}

@@ -14,6 +14,7 @@ import json
 import os
 import re
 import sys
+from collections.abc import Collection
 from contextlib import contextmanager, nullcontext
 from datetime import datetime, timezone
 from pathlib import Path
@@ -500,7 +501,9 @@ def retired_by(entries: list[dict[str, Any]]) -> dict[str, str]:
     return result
 
 
-def resolved_by(entries: list[dict[str, Any]]) -> dict[str, list[str]]:
+def resolved_by(
+    entries: list[dict[str, Any]], line_retired: Collection[str] = frozenset()
+) -> dict[str, list[str]]:
     active = {entry["id"]: entry for entry in entries}
     retired = retired_by(entries)
     applicability, _ = _decision_applicability(entries, retired)
@@ -508,7 +511,7 @@ def resolved_by(entries: list[dict[str, Any]]) -> dict[str, list[str]]:
     for entry in entries:
         if entry["kind"] not in ("claim", "decision"):
             continue
-        if retired.get(entry["id"]):
+        if retired.get(entry["id"]) or entry["id"] in line_retired:
             continue
         acceptable = (entry["kind"] == "claim" and entry["state"] == "accepted") or (
             entry["kind"] == "decision"
@@ -615,12 +618,19 @@ def project(entries: list[dict[str, Any]], *, validated: bool = False) -> list[d
     """
     if not validated:
         entries = validate_entries(entries)
+    # corrections.fold and reviews.fold index every other line as a record.
+    lines = [e for e in entries if e.get("kind") == retirements.KIND]
+    entries = [e for e in entries if e.get("kind") != retirements.KIND]
     entries = corrections.fold(entries)
     entries = reviews.fold(entries)
     retired = retired_by(entries)
-    answers = resolved_by(entries)
+    line_retired = retirements.effective(lines, retired)
+    answers = resolved_by(entries, line_retired)
+    # Applicability keeps the supersession-only map: a line-retired prerequisite still holds.
     applicability, blocked = _decision_applicability(entries, retired)
-    statuses = support.evaluate(entries, retired, applicability)
+    statuses = support.evaluate(
+        entries, retired, applicability, {t: line["id"] for t, line in line_retired.items()}
+    )
     result = []
     for entry in entries:
         # Shallow by design. Only top-level keys are added below, and the two
@@ -635,7 +645,10 @@ def project(entries: list[dict[str, Any]], *, validated: bool = False) -> list[d
         projected["recorded_state"] = entry["state"]
         if entry["kind"] == "question" and answers[entry["id"]]:
             projected["state"] = "resolved"
-        projected["retired_by"] = retired.get(entry["id"], "")
+        line = line_retired.get(entry["id"])
+        projected["retired_by"] = line["id"] if line else retired.get(entry["id"], "")
+        if line:
+            projected["retired_reason"] = line["reason"]
         projected["resolved_by"] = list(answers[entry["id"]])
         if entry["kind"] == "decision":
             projected["applicable"] = applicability.get(entry["id"], False)
