@@ -35,12 +35,16 @@ def derive(
         if not question or line_retired.get(line["retires"]) is not line:
             continue
         keeper = line_retired.get(kept or "")
-        if keeper is not None and keeper.get("question") == question:
+        if (
+            keeper is not None
+            and keeper.get("question") == question
+            and keeper.get("kept") == line["retires"]
+        ):
             kept_retired.setdefault(question, [])
             for ident in (line["retires"], kept):
                 if ident not in kept_retired[question]:
                     kept_retired[question].append(ident)
     for question, ids in kept_retired.items():
         if question not in line_retired and question not in superseded:
-            result.setdefault(question, sorted(ids))
+            result[question] = sorted(set(result.get(question, [])) | set(ids))
     return result

@@ -197,6 +197,7 @@ def cmd_check(args: argparse.Namespace) -> int:
 
     faults: list[str] = []
     good: list[dict] = []
+    checked_lines: list[dict] = []
     # One index threaded through the loop. Rebuilding it per record made doctor
     # quadratic in ledger size, which is the cost read() and validate_entries
     # already shed.
@@ -233,6 +234,7 @@ def cmd_check(args: argparse.Namespace) -> int:
                 faults.append(f"line {number}: {str(exc).removeprefix('docket: ')}")
             else:
                 prefix.add(checked)
+                checked_lines.append(checked)
             continue
         records += 1
         ident = str(record.get("id", "")) if isinstance(record, dict) else ""
@@ -264,6 +266,7 @@ def cmd_check(args: argparse.Namespace) -> int:
             faults.append(f"line {number}: {str(exc).removeprefix('docket: ')}")
         else:
             good.append(checked)
+            checked_lines.append(checked)
             prefix.add(checked)
 
     failed = bool(faults)
@@ -278,7 +281,7 @@ def cmd_check(args: argparse.Namespace) -> int:
         print(f"docket: {path} reads cleanly, {summary}")
         # Warnings only: `just release` runs check under set -e, and a conflict
         # is resolved with docket resolve, not by repairing the file.
-        for item in project(env.read(path, lock=False), validated=True):
+        for item in project(checked_lines, validated=True):
             if item.get("conflict"):
                 ids = item["conflict"]
                 print(f"warning: {item['id']} has {len(ids)} current answers: {', '.join(ids)}")

@@ -85,6 +85,25 @@ class ConflictTests(unittest.TestCase):
         self.assertEqual(out["q1"]["state"], "conflicted")
         self.assertEqual(out["q1"]["conflict"], ["d1", "d2"])
 
+    def test_sequential_resolves_are_not_a_divergence(self):
+        out = self.project(
+            question(), decision("d1", answers=["q1"]), decision("d2", answers=["q1"]),
+            decision("d3", answers=["q1"]),
+            retire("d2.x1", "d2", question="q1", kept="d1"),
+            retire("d1.x1", "d1", question="q1", kept="d3"),
+        )
+        self.assertEqual(out["q1"]["state"], "resolved")
+        self.assertNotIn("conflict", out["q1"])
+
+    def test_a_divergence_merges_with_a_current_conflict(self):
+        out = self.project(
+            question(), decision("d1", answers=["q1"]), decision("d2", answers=["q1"]),
+            decision("d3", answers=["q1"]), decision("d4", answers=["q1"]),
+            retire("d2.x1", "d2", question="q1", kept="d1"),
+            retire("d1.x1", "d1", question="q1", kept="d2"),
+        )
+        self.assertEqual(out["q1"]["conflict"], ["d1", "d2", "d3", "d4"])
+
     def test_conflicted_is_a_known_state(self):
         self.assertIn("conflicted", ledger.STATES["question"])
 
