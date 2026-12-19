@@ -246,9 +246,16 @@ def main(argv: list[str] | None = None) -> int:
 
     add_export_parser(sub, _add_filter_args)
 
-    sh = sub.add_parser("show", help="print one entry, human-readable")
-    sh.add_argument("id")
+    sh = sub.add_parser("show", help="print entries, human-readable")
+    sh.add_argument("ids", nargs="+", metavar="ID")
     sh.add_argument("--json", action="store_true", help="print the entry as JSON")
+    sh.add_argument(
+        "--fields",
+        type=fields_arg,
+        default=None,
+        metavar="CSV",
+        help="with --json, keep only these fields",
+    )
     sh.add_argument(
         "--legacy", action="store_true", help="with --json, keep the migration audit fields"
     )

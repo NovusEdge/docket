@@ -153,6 +153,9 @@ def cmd_list(args: argparse.Namespace) -> int:
 
 
 def cmd_show(args: argparse.Namespace) -> int:
+    if args.fields and not args.json:
+        print("docket: --fields needs --json", file=sys.stderr)
+        return 2
     raw = read(env.ledger_path())
     if args.at:
         if not any(item.get("id") == args.at for item in raw):
@@ -161,27 +164,57 @@ def cmd_show(args: argparse.Namespace) -> int:
         at = positions(raw)
         cutoff = at[args.at]
         raw = [item for item in raw if at[item["id"]] <= cutoff]
-    if corrections.split_id(args.id):
-        return _show_correction(raw, args.id, args.json)
-    entries = project(raw, validated=True)
-    by_id = {e.get("id"): e for e in entries}
-    e = by_id.get(args.id)
-    if not e:
-        print(f"docket: no entry {args.id}", file=sys.stderr)
-        # A current id never reaches this branch, so an old id that is also a
-        # new id resolves above and stays silent.
-        if any(args.id in where.old_ids(item) for item in entries):
-            print(
-                f"docket: {args.id} was renumbered by a migration; "
-                f"find it with: docket list --where was:{args.id}",
-                file=sys.stderr,
-            )
-        return 1
+    # Projected on first use: a command that names only correction ids never needs it.
+    projected: list[dict] | None = None
+    by_id: dict = {}
+    found: list[dict] = []
+    missing = False
+    for ident in args.ids:
+        is_line = bool(corrections.split_id(ident))
+        if is_line:
+            view = _correction_view(raw, ident)
+        else:
+            if projected is None:
+                projected = project(raw, validated=True)
+                by_id = {e.get("id"): e for e in projected}
+            view = by_id.get(ident)
+            if not view:
+                _report_unknown(ident, projected)
+        if not view:
+            missing = True
+            continue
+        if args.json:
+            if not is_line:
+                view = _without_audit(view, getattr(args, "legacy", False))
+            if args.fields:
+                view = {k: view[k] for k in args.fields if k in view}
+            found.append(view)
+            continue
+        if found:
+            print()
+        found.append(view)
+        if is_line:
+            _print_correction(view)
+        else:
+            _print_entry(view, by_id)
+    if args.json and (found or len(args.ids) > 1):
+        print(json.dumps(found[0] if len(args.ids) == 1 else found, indent=2))
+    return 1 if missing else 0
 
-    if args.json:
-        print(json.dumps(_without_audit(e, getattr(args, "legacy", False)), indent=2))
-        return 0
 
+def _report_unknown(ident: str, entries: list[dict]) -> None:
+    print(f"docket: no entry {ident}", file=sys.stderr)
+    # A current id never reaches this branch, so an old id that is also a
+    # new id resolves above and stays silent.
+    if any(ident in where.old_ids(item) for item in entries):
+        print(
+            f"docket: {ident} was renumbered by a migration; "
+            f"find it with: docket list --where was:{ident}",
+            file=sys.stderr,
+        )
+
+
+def _print_entry(e: dict, by_id: dict) -> None:
     def cite(i: str) -> str:
         q = by_id.get(i, {}).get("text")
         return f"{i} ({q})" if q else i
@@ -243,30 +276,28 @@ def cmd_show(args: argparse.Namespace) -> int:
     print(
         f"  Author: {e.get('author', '')}  Session: {e.get('session', '')}  Branch: {e.get('branch', '')}"
     )
-    return 0
 
 
-def _show_correction(raw: list, ident: str, as_json: bool) -> int:
+def _correction_view(raw: list, ident: str) -> dict | None:
     at = next((index for index, item in enumerate(raw) if item["id"] == ident), None)
     if at is None:
         print(f"docket: no entry {ident}", file=sys.stderr)
-        return 1
+        return None
     line = raw[at]
     target = next(i for i in corrections.fold(raw[:at]) if i["id"] == line["corrects"])
-    before = {field: target.get(field) for field in line["fields"]}
-    if as_json:
-        print(json.dumps({**line, "before": before}, indent=2))
-        return 0
-    print(f"{ident}  correction  corrects {line['corrects']}")
-    for field, value in line["fields"].items():
-        print(f"  {field}: {json.dumps(before[field])} -> {json.dumps(value)}")
-    if line["reason"]:
-        print(f"  Reason: {line['reason']}")
+    return {**line, "before": {field: target.get(field) for field in line["fields"]}}
+
+
+def _print_correction(view: dict) -> None:
+    print(f"{view['id']}  correction  corrects {view['corrects']}")
+    for field, value in view["fields"].items():
+        print(f"  {field}: {json.dumps(view['before'][field])} -> {json.dumps(value)}")
+    if view["reason"]:
+        print(f"  Reason: {view['reason']}")
     print(
-        f"  Author: {line['author']}  Session: {line['session']}  Branch: {line['branch']}  "
-        f"Ts: {line['ts']}"
+        f"  Author: {view['author']}  Session: {view['session']}  Branch: {view['branch']}  "
+        f"Ts: {view['ts']}"
     )
-    return 0
 
 
 def cmd_where(args: argparse.Namespace) -> int:

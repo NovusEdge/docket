@@ -711,7 +711,7 @@ class ShowAtTests(unittest.TestCase):
                 "claim", "Replace the premise", state="accepted", supersedes=["c7"], record_id="c8"
             ),
         ]
-        args = argparse.Namespace(id="c7", at="d1", json=True)
+        args = argparse.Namespace(ids=["c7"], at="d1", json=True, fields=None)
         out = io.StringIO()
         with mock.patch("docket.cli.query.read", return_value=records):
             with contextlib.redirect_stdout(out):
@@ -1799,6 +1799,66 @@ class BatchEventLineTests(unittest.TestCase):
         )
         self.assertEqual(code, 1)
         self.assertIn("line 1: built must be true or false", err)
+
+
+class ShowManyTests(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.root = Path(self._tmp.name)
+        for text in ("The first premise holds", "The second premise holds"):
+            run(self.root, "claim", text, "--state", "accepted", "--scope", ".")
+
+    def test_two_ids_json_is_a_list_in_argument_order(self):
+        result = run(self.root, "show", "c2", "c1", "--json")
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual([e["id"] for e in json.loads(result.stdout)], ["c2", "c1"])
+
+    def test_one_id_json_is_still_a_bare_object(self):
+        result = run(self.root, "show", "c1", "--json")
+        self.assertIsInstance(json.loads(result.stdout), dict)
+
+    def test_fields_keep_only_the_named_keys(self):
+        result = run(self.root, "show", "c1", "c2", "--json", "--fields", "id,state")
+        self.assertEqual(
+            json.loads(result.stdout),
+            [{"id": "c1", "state": "accepted"}, {"id": "c2", "state": "accepted"}],
+        )
+
+    def test_fields_filter_a_single_object_too(self):
+        result = run(self.root, "show", "c1", "--json", "--fields", "id")
+        self.assertEqual(json.loads(result.stdout), {"id": "c1"})
+
+    def test_fields_without_json_exits_2(self):
+        result = run(self.root, "show", "c1", "--fields", "id")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("--fields needs --json", result.stderr)
+
+    def test_an_unknown_id_still_prints_the_known_ones(self):
+        result = run(self.root, "show", "c1", "c9", "c2")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("The first premise holds", result.stdout)
+        self.assertIn("The second premise holds", result.stdout)
+        self.assertIn("docket: no entry c9", result.stderr)
+
+    def test_json_array_holds_only_the_found_records(self):
+        result = run(self.root, "show", "c1", "c9", "--json")
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual([e["id"] for e in json.loads(result.stdout)], ["c1"])
+
+    def test_text_mode_separates_records_with_a_blank_line(self):
+        result = run(self.root, "show", "c1", "c2")
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(len(result.stdout.split("\n\nc2  ")), 2)
+
+    def test_a_correction_line_id_mixes_with_record_ids(self):
+        run(self.root, "correct", "c1", "--text", "The first premise holds, revised")
+        result = run(self.root, "show", "c1", "c1.1", "--json", "--fields", "id,kind")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            json.loads(result.stdout),
+            [{"id": "c1", "kind": "claim"}, {"id": "c1.1", "kind": "correction"}],
+        )
 
 
 if __name__ == "__main__":
