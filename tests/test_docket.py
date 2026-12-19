@@ -1941,5 +1941,34 @@ class ListCountTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
 
 
+class ListWhereRelationTests(unittest.TestCase):
+    def test_orphan_ignores_a_decision_that_only_links_out(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            run(root, "claim", "The first premise holds", "--state", "accepted", "--scope", ".")
+            for text, choice, links in (
+                ("Pick the first option", "A", ["--depends-on", "c1"]),
+                ("Pick the second option", "B", []),
+            ):
+                run(
+                    root,
+                    "decision",
+                    text,
+                    "--choice",
+                    choice,
+                    "--cost",
+                    "none",
+                    "--scope",
+                    ".",
+                    *links,
+                )
+            result = run(root, "list", "--json", "--kind", "decision", "--where", "is:orphan")
+            self.assertEqual([e["id"] for e in json.loads(result.stdout)], ["d2"])
+            cited = run(root, "list", "--json", "--where", "is:cited")
+            self.assertEqual([e["id"] for e in json.loads(cited.stdout)], ["c1"])
+            ids = run(root, "_filter-ids", "--", "cites:c1")
+            self.assertEqual(ids.stdout.split(), ["d1"])
+
+
 if __name__ == "__main__":
     unittest.main()

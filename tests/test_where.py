@@ -252,7 +252,8 @@ class ErrorTests(unittest.TestCase):
         self.assertRefused(
             "colour:red",
             "colour:red",
-            "after, author, before, branch, is, kind, scope, state",
+            "after, answers, author, before, branch, cites, depends, is, kind, scope, state, "
+            "supersedes, supports, was",
             "quote",
         )
 
@@ -270,7 +271,8 @@ class ErrorTests(unittest.TestCase):
         self.assertRefused(
             "is:open",
             "is:open",
-            "blocked, conflicted, corrected, flagged, pinned, retired, unbuilt, unsupported",
+            "blocked, cited, conflicted, corrected, flagged, orphan, pinned, retired, "
+            "unbuilt, unsupported",
         )
 
     def test_a_malformed_date(self):
@@ -282,6 +284,79 @@ class ErrorTests(unittest.TestCase):
 
     def test_a_negated_term_keeps_its_sign_in_the_message(self):
         self.assertRefused("-kind:note", "-kind:note")
+
+
+class RelationTermTests(unittest.TestCase):
+    def test_each_relation_field_matches_and_misses(self):
+        cases = [
+            ("cites:d3", {"depends_on": ["d3"]}),
+            ("cites:d3", {"answers": ["d3"]}),
+            ("cites:d3", {"supersedes": "d3"}),
+            ("cites:d3", {"supports": [["c1"], ["d3"]]}),
+            ("supports:d3", {"supports": [["c1"], ["c2", "d3"]]}),
+            ("depends:d3", {"depends_on": ["c1", "d3"]}),
+            ("answers:q3", {"answers": ["q3"]}),
+            ("supersedes:d3", {"supersedes": ["d3"]}),
+        ]
+        for query, links in cases:
+            self.assertTrue(hit(query, **links), query)
+            self.assertFalse(hit(query), query)
+            self.assertFalse(hit(query, **{k: ["d30"] for k in links}), query)
+
+    def test_a_relation_names_only_its_own_field(self):
+        self.assertFalse(hit("depends:d3", supersedes=["d3"]))
+        self.assertFalse(hit("supports:d3", depends_on=["d3"]))
+
+    def test_the_id_ignores_case(self):
+        self.assertTrue(hit("cites:D3", depends_on=["d3"]))
+
+    def test_same_field_ors_and_different_fields_and(self):
+        links = {"depends_on": ["d3"]}
+        self.assertTrue(hit("cites:d3 cites:d4", **links))
+        self.assertTrue(hit("depends:d9 depends:d3", **links))
+        self.assertFalse(hit("depends:d3 supersedes:d4", **links))
+        self.assertTrue(hit("depends:d3 supersedes:d4", supersedes=["d4"], **links))
+
+    def test_negation(self):
+        self.assertFalse(hit("-cites:d3", depends_on=["d3"]))
+        self.assertTrue(hit("-cites:d3", depends_on=["d4"]))
+
+    def test_a_value_that_is_not_an_id_is_refused(self):
+        for query in ("cites:foo", "depends:3", "supports:d3.1", "answers:d"):
+            with self.assertRaisesRegex(where.WhereError, "needs a record id such as d3"):
+                where.parse(query)
+
+    def test_is_cited_needs_a_current_citer(self):
+        target = entry(id="d1", kind="decision")
+        live = entry(id="d2", kind="decision", depends_on=["d1"])
+        gone = entry(id="d3", kind="decision", depends_on=["d1"], retired_by="d4")
+        query = where.parse("is:cited")
+        self.assertTrue(query.matches(target, where.cited_ids([target, live])))
+        self.assertFalse(query.matches(target, where.cited_ids([target, gone])))
+        self.assertFalse(query.matches(target))
+
+    def test_cited_ids_reads_every_link_field(self):
+        records = [
+            entry(id="d5", supports=[["c1", "c2"]], depends_on="c3", supersedes=["d1"]),
+            entry(id="d6", answers=["q1"]),
+        ]
+        self.assertEqual(where.cited_ids(records), frozenset({"c1", "c2", "c3", "d1", "q1"}))
+
+    def test_is_orphan_links_to_nothing_and_is_not_cited(self):
+        lone = entry(id="c1")
+        links_out = entry(id="d2", kind="decision", depends_on=["c9"])
+        cited = frozenset({"c1"})
+        query = where.parse("is:orphan")
+        self.assertTrue(query.matches(lone, frozenset()))
+        self.assertFalse(query.matches(lone, cited))
+        self.assertFalse(query.matches(links_out, frozenset()))
+        self.assertTrue(where.parse("-is:orphan").matches(links_out, frozenset()))
+
+    def test_needs_links(self):
+        for text in ("is:cited", "is:orphan", "-is:orphan", "kind:claim is:cited"):
+            self.assertTrue(where.parse(text).needs_links, text)
+        for text in ("is:pinned", "cites:d3", "cited", ""):
+            self.assertFalse(where.parse(text).needs_links, text)
 
 
 class FlagTests(unittest.TestCase):
