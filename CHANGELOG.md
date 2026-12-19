@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The web graph's Organic layout uses ForceAtlas2 forces, as in Gephi, so clusters spread out with a clear gap around every card instead of clumping. With Organic chosen, the settings show Spacing and Gravity sliders, saved in the page link.
+- This repository's own ledger is consolidated: restated groups merged, stale records retired, and missing links backfilled.
+
 ## [1.0.0] - 2026-12-19
 
 ### Added
