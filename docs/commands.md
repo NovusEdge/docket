@@ -53,7 +53,7 @@ Every ID flag takes a comma-separated list and may be repeated; `--depends-on c1
 
 A claim or decision needs at least four words of text. Questions are exempt from that and from the scope and cost requirements.
 
-A decision with a scope and no `--supports`, `--depends-on`, `--supersedes` or `--answers` gets a stderr note, from `decision` and `record` alike, naming up to three current decisions whose scope overlaps; it never refuses the write or changes the exit code, and prints nothing on `--dry-run`.
+A decision with a scope and no `--supports`, `--depends-on`, `--supersedes` or `--answers` gets a stderr note, from `decision` and `record` alike, naming up to three current decisions whose scope overlaps, when the command runs inside a git checkout; it never refuses the write or changes the exit code, and prints nothing on `--dry-run`.
 
 `docket record [FILE] [--dry-run] [--json]`
 

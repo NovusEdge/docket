@@ -52,7 +52,7 @@ docket decision "Billing storage uses Postgres." \
 
 This creates `d2`. The `--supports c1` link lets a reader follow the choice back
 to the claim behind it. You can record a decision without a support link when
-there is no earlier record to cite. When a decision with a scope has no `--supports`, `--depends-on`, `--supersedes` or `--answers`, docket prints a note on stderr naming up to three current decisions whose scope covers the same tracked files, and it never refuses the write.
+there is no earlier record to cite. When a decision with a scope has no `--supports`, `--depends-on`, `--supersedes` or `--answers`, docket prints a note on stderr naming up to three current decisions whose scope covers the same tracked files, and it never refuses the write. A scope entry with no slash and no glob, such as `.` or `src`, matches no file, so a decision scoped that way gets no note, the same as in the briefing's scope matching.
 
 Claims and decisions need `--scope PATH`; use `--scope .` when the record
 governs the whole repository. Decisions also need `--cost TEXT`, what happens if

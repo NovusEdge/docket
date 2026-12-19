@@ -7,6 +7,7 @@ suggested record is one the briefing would already show beside the new one.
 from __future__ import annotations
 
 import subprocess
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
@@ -34,7 +35,7 @@ def tracked_files(root: Path) -> list[str] | None:
     return done.stdout.splitlines() if done.returncode == 0 else None
 
 
-def _governed(entry: dict[str, Any], files: list[str]) -> set[str]:
+def _governed(entry: dict[str, Any], files: Iterable[str]) -> set[str]:
     weights = DEFAULTS["weights"]
     return {path for path in files if scope_strength(entry, (path,), weights)}
 
@@ -56,21 +57,29 @@ def suggest_many(
     candidates = {other["id"]: other for other in current if other.get("kind") == "decision"}
     for record in records:
         candidates.setdefault(record["id"], record)
+    mine_by_id = {record["id"]: _governed(record, files) for record in records}
+    # A candidate only matters where a new record governs too, so it is tested
+    # against that union, not every tracked file.
+    union = set().union(*mine_by_id.values())
     governed: dict[str, set[str]] = {}
 
     def files_of(entry: dict[str, Any]) -> set[str]:
         if entry["id"] not in governed:
-            governed[entry["id"]] = _governed(entry, files)
+            governed[entry["id"]] = _governed(entry, union)
         return governed[entry["id"]]
 
     later = {record["id"] for record in records}
     found: dict[str, list[str]] = {}
     for record in records:
         later.discard(record["id"])
-        mine = files_of(record)
+        mine = mine_by_id[record["id"]]
         scored = []
         for ident, other in candidates.items():
-            if ident == record["id"] or ident in later or other.get("retired_by") or not mine:
+            if not mine:
+                break
+            if ident == record["id"] or ident in later or other.get("retired_by"):
+                continue
+            if other.get("state") == "revoked":
                 continue
             shared = len(mine & files_of(other))
             if shared:

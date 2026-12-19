@@ -91,7 +91,26 @@ class SuggestManyTests(unittest.TestCase):
         batch = [decision("d8", ["docket/ledger.py"]), decision("d9", ["docket/*.py"])]
         with mock.patch.object(link_nudge, "_governed", wraps=link_nudge._governed) as governed:
             link_nudge.suggest_many(batch, current, FILES)
-        self.assertEqual(governed.call_count, 4)
+        self.assertEqual(governed.call_count, 5)
+
+    def test_candidates_are_tested_only_against_the_new_records_files(self):
+        many = [f"pkg/mod{n}.py" for n in range(500)] + FILES
+        current = [decision(f"d{n}", ["pkg/*.py"]) for n in range(1, 21)]
+        with mock.patch.object(
+            link_nudge, "scope_strength", wraps=link_nudge.scope_strength
+        ) as strength:
+            got = link_nudge.suggest(decision("d99", ["docket/ledger.py"]), current, many)
+        self.assertEqual(got, [])
+        # One pass over the files for the new record; the 20 candidates see only its single file.
+        self.assertLessEqual(strength.call_count, len(many) + len(current))
+
+    def test_revoked_decisions_are_not_suggested(self):
+        current = [
+            {**decision("d1", ["docket/ledger.py"]), "state": "revoked"},
+            decision("d2", ["docket/ledger.py"]),
+        ]
+        got = link_nudge.suggest(decision("d9", ["docket/ledger.py"]), current, FILES)
+        self.assertEqual(got, ["d2"])
 
 
 if __name__ == "__main__":

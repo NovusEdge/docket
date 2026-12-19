@@ -1349,6 +1349,16 @@ class LinkNudgeTests(unittest.TestCase):
         self.assertTrue(out.getvalue().startswith("d2  "))
         self.assertNotIn("Traceback", err.getvalue())
 
+    def test_a_failing_link_note_keeps_the_reopened_note(self):
+        from docket.cli import record as cli_record
+
+        with (
+            mock.patch.object(cli_record, "_reopened", return_value=["docket: kept"]),
+            mock.patch.object(cli_record, "_link_notes", side_effect=OSError("boom")),
+        ):
+            notes = cli_record._write_notes([{"id": "d1"}], "ledger", [])
+        self.assertEqual(notes, ["docket: kept"])
+
     def test_outside_a_git_repository_there_is_no_note(self):
         self.decide("Use Postgres for storage")
         result = self.decide("Use SQLite for caches")

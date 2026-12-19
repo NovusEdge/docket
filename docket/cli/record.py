@@ -164,11 +164,16 @@ def _write_notes(
 ) -> list[str]:
     # The record is already on disk and printed; a failing advisory must not turn that into exit 1,
     # which would invite a retry that duplicates it.
-    try:
-        reopened = _reopened(before, path, written) if before else []
-        return [*reopened, *_link_notes(path, written)]
-    except Exception:
-        return []
+    notes: list[str] = []
+    for source in (
+        lambda: _reopened(before, path, written) if before else [],
+        lambda: _link_notes(path, written),
+    ):
+        try:
+            notes += source()
+        except Exception:
+            pass
+    return notes
 
 
 def _report(
