@@ -63,6 +63,10 @@ def _is_retired(entry: Mapping[str, Any]) -> bool:
     return bool(_text(entry.get("retired_by")).strip())
 
 
+def _is_line_retired(entry: Mapping[str, Any]) -> bool:
+    return bool(entry.get("retired_reason"))
+
+
 def _effective_state(entry: Mapping[str, Any]) -> str:
     return _text(entry.get("state") or entry.get("recorded_state") or "unknown")
 

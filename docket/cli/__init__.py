@@ -9,6 +9,8 @@ from docket.cli.correct import add_correct_parser
 from docket.cli.export import add_export_parser
 from docket.cli.feature_parser import add_feature_parser
 from docket.cli.lazy import lazy
+from docket.cli.resolve import add_resolve_parser
+from docket.cli.retire import add_retire_parser
 from docket.cli.review import add_review_parser
 from docket.ledger import KINDS, STATES, LedgerError
 from docket.support import REASONS
@@ -138,7 +140,7 @@ def main(argv: list[str] | None = None) -> int:
     sub = p.add_subparsers(
         dest="cmd",
         metavar=(
-            "{claim,decision,question,record,correct,review,list,show,graph,export,context,where,"
+            "{claim,decision,question,record,correct,review,retire,resolve,list,show,graph,export,context,where,"
             "check,rebase,migrate,init,construct,feature,completion,update}"
         ),
     )
@@ -163,6 +165,17 @@ def main(argv: list[str] | None = None) -> int:
     dec.add_argument("--state", choices=STATES["decision"], default="adopted")
     dec.add_argument(
         "--decided-by", default="", help="who owns the decision, when not the recorder"
+    )
+    built = dec.add_mutually_exclusive_group()
+    built.add_argument(
+        "--built",
+        action="store_true",
+        help="it supersedes an unbuilt decision and this one is built",
+    )
+    built.add_argument(
+        "--not-built",
+        action="store_true",
+        help="the decision is designed but not implemented yet",
     )
     _add_shared_args(dec, "decision")
     dec.set_defaults(func=cmd_decision)
@@ -190,6 +203,8 @@ def main(argv: list[str] | None = None) -> int:
 
     add_correct_parser(sub)
     add_review_parser(sub)
+    add_retire_parser(sub)
+    add_resolve_parser(sub)
 
     ls = sub.add_parser("list", help="list records")
     _add_filter_args(ls)

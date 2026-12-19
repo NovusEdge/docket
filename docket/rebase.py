@@ -20,7 +20,7 @@ import json
 from collections.abc import Mapping, Sequence
 from typing import Any, NamedTuple
 
-from docket import corrections, reviews
+from docket import corrections, retirements, reviews
 from docket.ledger import ID_RE, ID_TOKEN, allocate_id
 from docket.ledger_core import KIND_LETTER
 
@@ -82,6 +82,8 @@ def _prose_slots(row: Mapping[str, Any]) -> list[tuple[Any, str]]:
         return slots + ([(row, "reason")] if "reason" in row else [])
     if kind == reviews.KIND:
         return [(row, "note")] if "note" in row else []
+    if kind == retirements.KIND:
+        return [(row, "reason")] if "reason" in row else []
     return [(row, f) for f in PROSE_FIELDS if f in row]
 
 
@@ -118,6 +120,11 @@ def _translated(
     elif out.get("kind") == reviews.KIND:
         out["reviews"] = get(out.get("reviews"))
         out["grounds"] = {get(g): get(h) for g, h in (out.get("grounds") or {}).items()}
+    elif out.get("kind") == retirements.KIND:
+        out["retires"] = get(out.get("retires"))
+        for field in ("question", "kept"):
+            if out.get(field):
+                out[field] = get(out[field])
     for field in _REFERENCE_FIELDS:
         if out.get(field):
             out[field] = [get(v) for v in out[field]]
@@ -131,7 +138,7 @@ def _translated(
 def _cited(record: Mapping[str, Any]) -> set[str]:
     cited = {str(v) for field in _REFERENCE_FIELDS for v in record.get(field) or ()}
     cited |= {str(v) for group in record.get("supports") or () for v in group}
-    for field in ("corrects", "reviews"):
+    for field in ("corrects", "reviews", "retires", "question", "kept"):
         if record.get(field):
             cited.add(str(record[field]))
     for ground, head in (record.get("grounds") or {}).items():
@@ -213,6 +220,8 @@ def merge(
             new = corrections.allocate(allocated, str(candidate["corrects"]))
         elif candidate.get("kind") == reviews.KIND:
             new = reviews.allocate(allocated, str(candidate["reviews"]))
+        elif candidate.get("kind") == retirements.KIND:
+            new = retirements.allocate(allocated, str(candidate["retires"]))
         else:
             if not ID_RE.fullmatch(old):
                 raise RebaseError(f"malformed id {old!r} in the incoming tail")
@@ -261,7 +270,7 @@ def renumber_per_kind(
 ) -> tuple[list[dict[str, Any]], dict[str, str], list[ProseChange]]:
     """Give claims, decisions and questions independent counters, in file order.
 
-    Corrections and reviews take their target's new id and keep their suffix.
+    Corrections, reviews and retire lines take their target's new id and keep their suffix.
     Citations only point backwards, so the mapping built so far holds every id
     a line cites, and renumbering a prefix gives the prefix of renumbering the
     whole. A duplicate id, or a citation of an id no earlier line defines,
@@ -290,10 +299,15 @@ def renumber_per_kind(
         seen.add(old)
         needed = _cited(record)
         suffix: tuple[str, str, int] | None = None
-        if kind in (corrections.KIND, reviews.KIND):
-            module = corrections if kind == corrections.KIND else reviews
+        if kind in (corrections.KIND, reviews.KIND, retirements.KIND):
+            module = {
+                corrections.KIND: corrections,
+                reviews.KIND: reviews,
+                retirements.KIND: retirements,
+            }[kind]
             target, number = module.parts_of(old)
-            suffix = (target, "" if module is corrections else "r", number)
+            mark = {corrections.KIND: "", reviews.KIND: "r", retirements.KIND: "x"}[kind]
+            suffix = (target, mark, number)
             needed.add(target)
         elif kind not in KIND_LETTER:
             raise RebaseError(f"{old or 'a line'} has unknown kind {kind!r}")
@@ -316,6 +330,8 @@ def renumber_per_kind(
         elif suffix is not None:
             target, mark, number = suffix
             row["id"] = f"{mapping[target]}.{mark}{number}"
+            if kind == retirements.KIND:
+                mapping[old] = row["id"]
         changes.extend(_prose_changes(old, record, row, mapping, via))
         out.append(row)
     return out, mapping, changes

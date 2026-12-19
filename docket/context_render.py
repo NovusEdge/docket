@@ -116,6 +116,7 @@ def _footer(
     *,
     retired_count: int,
     owed_count: int = 0,
+    conflict_count: int = 0,
     no_match: bool,
     read_time: bool = False,
 ) -> str:
@@ -131,6 +132,8 @@ def _footer(
         lines.append(f"# Related records in index only: {related_count}; formulas remain complete.")
     if owed_count:
         lines.append(f"# owe review: {owed_count}; docket list --where is:flagged")
+    if conflict_count:
+        lines.append(f"# conflicts: {conflict_count}; docket list --where is:conflicted")
     # The measured set is the caller's own task matches plus their prerequisite
     # closure. The closure alone reads "covered" almost always, because a
     # blocking chain is admitted right after its root; the whole index reads
@@ -175,7 +178,8 @@ def _render_record(
         tags.append("historical")
     if _list(entry.get("corrections")):
         tags.append("corrected")
-    lines = [f"### {ident} | {kind} | {state} [{', '.join(tags)}]"]
+    shown_state = f"{state}, not built" if entry.get("built") is False else state
+    lines = [f"### {ident} | {kind} | {shown_state} [{', '.join(tags)}]"]
     lines.append(f"text: {_text(entry.get('text'))}")
     if recorded_state != state:
         lines.append(f"recorded state: {recorded_state}")
@@ -217,8 +221,11 @@ def _render_record(
     if _list(entry.get("evidence")):
         lines.append(f"evidence: {_json(_list(entry.get('evidence')))}")
     if _is_retired(entry):
+        reason = _text(entry.get("retired_reason"))
         lines.append(
-            f"warning: retired by {_text(entry.get('retired_by'))}; this historical record is not current support."
+            f"warning: retired by {_text(entry.get('retired_by'))}: {reason}"
+            if reason
+            else f"warning: retired by {_text(entry.get('retired_by'))}; this historical record is not current support."
         )
     unusable = (
         _is_retired(entry)

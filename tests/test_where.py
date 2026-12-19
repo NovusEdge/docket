@@ -229,6 +229,15 @@ class BlockedTests(unittest.TestCase):
         self.assertEqual([item["id"] for item in entries if query.matches(item)], ["d2"])
 
 
+class UnbuiltTests(unittest.TestCase):
+    def test_is_unbuilt_selects_only_unbuilt_decisions(self):
+        built = {"kind": "decision", "id": "d1", "state": "adopted", "applicable": False}
+        unbuilt = {"kind": "decision", "id": "d2", "state": "adopted", "built": False}
+        query = where.parse("is:unbuilt")
+        self.assertEqual([e["id"] for e in (built, unbuilt) if query.matches(e)], ["d2"])
+        self.assertFalse(where.parse("is:blocked").matches(unbuilt))
+
+
 class ErrorTests(unittest.TestCase):
     def assertRefused(self, query, *fragments):
         with self.assertRaises(where.WhereError) as caught:
@@ -259,7 +268,9 @@ class ErrorTests(unittest.TestCase):
 
     def test_an_unknown_is_value(self):
         self.assertRefused(
-            "is:open", "is:open", "blocked, corrected, flagged, pinned, retired, unsupported"
+            "is:open",
+            "is:open",
+            "blocked, conflicted, corrected, flagged, pinned, retired, unbuilt, unsupported",
         )
 
     def test_a_malformed_date(self):

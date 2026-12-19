@@ -2,6 +2,7 @@ import re
 import unittest
 from pathlib import Path
 
+from docket import retirements
 from docket.context import build_context, build_delta
 from docket.context_model import positions
 from docket.context_select import _blocking_paths, _term_weights
@@ -554,6 +555,19 @@ class ContextTests(unittest.TestCase):
         ]
         rendered = build_context(projected(records), files=("lib/cache.py",), ledger="repo")
         self.assertIn("blocked: d2 -> c1 disputed", rendered)
+
+    def test_a_line_retired_prerequisite_does_not_block_and_warns_with_the_reason(self):
+        line = retirements.make("c1", "Redundant with the code.", author="t")
+        line["id"] = "c1.x1"
+        records = [
+            entry("c1", "claim", "Prerequisite", state="accepted"),
+            entry("d2", "decision", "Uses it", choice="x", scope=("lib/**",), depends_on=("c1",)),
+            line,
+        ]
+        rendered = build_context(projected(records), files=("lib/cache.py",), ledger="repo")
+        self.assertNotIn("blocked:", rendered)
+        self.assertIn("warning: retired by c1.x1: Redundant with the code.", rendered)
+        self.assertNotIn("not current support", rendered)
 
     def test_blocking_path_names_retirement_rather_than_recorded_state(self):
         records = [
@@ -1216,6 +1230,46 @@ class ReadTimeIndexTests(unittest.TestCase):
                 )
         finally:
             context._VERIFY_TRIAL = False
+
+
+class ConflictBriefingTests(unittest.TestCase):
+    def records(self, count):
+        out = [entry("q1", "question", "How are labels bounded?")]
+        out += [
+            entry(f"d{n}", "decision", f"Bound labels {n}", choice=f"c{n}", answers=("q1",))
+            for n in range(1, count + 1)
+        ]
+        return out
+
+    def test_the_footer_counts_conflicts(self):
+        text = build_context(projected(self.records(2)), ledger="repo")
+        self.assertIn("# conflicts: 1; docket list --where is:conflicted", text)
+
+    def test_the_footer_is_silent_without_a_conflict(self):
+        text = build_context(projected(self.records(1)), ledger="repo")
+        self.assertNotIn("# conflicts", text)
+
+    def test_the_delta_reports_a_question_that_became_conflicted(self):
+        raw = self.records(2)
+        delta = build_delta(
+            projected(raw), since="d1", baseline=projected(raw[:2]), raw=raw, ledger="repo"
+        )
+        self.assertIn("1 newly conflicted", delta)
+        self.assertIn("### q1 ", delta)
+
+    def test_the_delta_reports_an_open_question_that_was_retired(self):
+        raw = [entry("q1", "question", "How are labels bounded?"), entry("c2", "claim", "Other")]
+        line = retirements.make("q1", "Overtaken by events.", author="t")
+        line["id"] = "q1.x1"
+        delta = build_delta(
+            projected(raw + [line]),
+            since="c2",
+            baseline=projected(raw),
+            raw=raw + [line],
+            ledger="repo",
+        )
+        self.assertIn("1 retired", delta)
+        self.assertIn("### q1 ", delta)
 
 
 if __name__ == "__main__":

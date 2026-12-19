@@ -393,6 +393,34 @@ func TestTreeStartsOnTheFirstRowAndBlockedStyle(t *testing.T) {
 	}
 }
 
+func TestConflictedAndUnbuiltStates(t *testing.T) {
+	m := newModel(GraphData{Version: 2, Entries: []Entry{{ID: "q1", Kind: "question", State: "conflicted"}}}, true)
+	if m.stateStyle("conflicted").Render("s") != m.stateStyle("disputed").Render("s") {
+		t.Fatal("conflicted does not use the danger colour")
+	}
+	notBuilt := false
+	unbuilt := Entry{ID: "d1", Kind: "decision", State: "adopted", Built: &notBuilt}
+	if got := decisionConditions(unbuilt); !slices.Equal(got, []string{"not built", "blocked"}) {
+		t.Fatalf("decisionConditions = %q, want not built and blocked", got)
+	}
+	unbuilt.Applicable = true
+	if got := decisionConditions(unbuilt); !slices.Equal(got, []string{"not built", "applicable"}) {
+		t.Fatalf("decisionConditions = %q, want not built and applicable", got)
+	}
+	unbuilt.Applicable = false
+	m = newModel(GraphData{Version: 2, Entries: []Entry{unbuilt}}, true)
+	if view := ansi.Strip(m.View().Content); !strings.Contains(view, "not built") || !strings.Contains(view, "blocked") {
+		t.Fatalf("tree row hides a tag: %q", view)
+	}
+	var b strings.Builder
+	if err := renderPlain(&b, GraphData{Version: 2, Entries: []Entry{unbuilt}}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(b.String(), "[decision: adopted, not built, blocked]") {
+		t.Fatalf("plain overview = %q", b.String())
+	}
+}
+
 func TestVimJumpsLandOnFirstAndLastRow(t *testing.T) {
 	m := NewModel(testData())
 	m, _ = updateModel(m, keyMsg('G'))

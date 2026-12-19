@@ -14,12 +14,13 @@ import json
 import os
 import re
 import sys
+from collections.abc import Collection
 from contextlib import contextmanager, nullcontext
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
-from docket import corrections, reviews, support
+from docket import conflicts, corrections, retirements, reviews, support
 from docket.ledger_core import (
     KIND_LETTER,
     SCHEMA,
@@ -37,7 +38,7 @@ KINDS = ("claim", "decision", "question")
 STATES = {
     "claim": ("unassessed", "accepted", "disputed", "rejected"),
     "decision": ("adopted", "revoked"),
-    "question": ("open", "resolved"),
+    "question": ("open", "resolved", "conflicted"),
 }
 ID_RE = re.compile(r"([cdq])(0|[1-9][0-9]*)$")
 ID_TOKEN = re.compile(r"\b([cdq])(0|[1-9][0-9]*)\b")
@@ -56,13 +57,14 @@ COMMON_DEFAULTS: dict[str, Any] = {
 COMMON_FIELDS = frozenset(
     {"schema", "kind", "id", "text", "state", "ts", "author", "session", "branch", *COMMON_DEFAULTS}
 )
-DECISION_FIELDS = frozenset({"choice", "alternatives", "decided_by"})
+DECISION_FIELDS = frozenset({"choice", "alternatives", "decided_by", "built"})
 AUDIT_FIELDS = frozenset({"legacy", "migrated_from"})
 ALLOWED_FIELDS = COMMON_FIELDS | DECISION_FIELDS | AUDIT_FIELDS | {"supersede_reason"}
 _LINE_FIELDS = {
     **dict.fromkeys(KINDS, ALLOWED_FIELDS),
     corrections.KIND: corrections.LINE_FIELDS,
     reviews.KIND: reviews.LINE_FIELDS,
+    retirements.KIND: retirements.LINE_FIELDS,
 }
 
 
@@ -114,6 +116,7 @@ def make_record(
     session: str = "",
     branch: str = "",
     decided_by: str | None = None,
+    built: bool = True,
     ts: str | None = None,
     record_id: str | None = None,
 ) -> dict[str, Any]:
@@ -156,9 +159,13 @@ def make_record(
         record["choice"] = choice if choice is not None else ""
         record["alternatives"] = alternatives.copy() if alternatives is not None else []
         record["decided_by"] = decided_by if decided_by is not None else ""
+        if not built:
+            record["built"] = False
         reject_empty_reasoning(record)
-    elif choice is not None or alternatives is not None or decided_by is not None:
-        raise _error("record", "choice, alternatives, and decided_by are decision-only fields")
+    elif choice is not None or alternatives is not None or decided_by is not None or not built:
+        raise _error(
+            "record", "choice, alternatives, decided_by and built are decision-only fields"
+        )
     # Validate the complete shape before append allocates the global ID.  The
     # temporary ID is never serialized and is replaced while holding the lock.
     if not record["id"]:
@@ -202,6 +209,8 @@ def validate_record(
         return corrections.validate(record, _resolve_prefix("record", previous, prefix))
     if record.get("kind") == reviews.KIND:
         return reviews.validate(record, _resolve_prefix("record", previous, prefix))
+    if record.get("kind") == retirements.KIND:
+        return retirements.validate(record, _resolve_prefix("record", previous, prefix))
     unknown_fields = sorted(set(record) - ALLOWED_FIELDS)
     if unknown_fields:
         raise _error("record", f"unknown field(s): {', '.join(unknown_fields)}")
@@ -256,10 +265,14 @@ def validate_record(
             raise _error(record_id, "decision alternatives must be a list of non-empty strings")
         if not isinstance(record.get("decided_by", ""), str):
             raise _error(record_id, "decision decided_by must be a string")
+        if "built" in record and record["built"] is not False:
+            raise _error(record_id, "built must be false when present")
     elif "choice" in record or "alternatives" in record:
         raise _error(record_id, "choice and alternatives are decision-only fields")
     elif "decided_by" in record:
         raise _error(record_id, "decided_by is a decision-only field")
+    elif "built" in record:
+        raise _error(record_id, "built is a decision-only field")
     # legacy is the schema 1 migration's audit trail. Nothing reads it, so its
     # shape is checked once, by the migration that writes it, and a rebase
     # carries it through untouched: its mapped_* lists keep the ids the
@@ -370,6 +383,12 @@ def _newer_than_us(value: Any) -> tuple[str, frozenset[str]] | None:
     extra = frozenset(k for k in value if isinstance(k, str)) - allowed
     if extra:
         return f"unknown field(s): {', '.join(sorted(extra))}", extra
+    # No kind can correct these, so a newer docket made them correctable. A field
+    # correctable for some kind but not this target's is a real error, left to validate.
+    if kind == corrections.KIND and isinstance(value.get("fields"), dict):
+        unknown = frozenset(value["fields"]) - corrections.correctable("decision")
+        if unknown:
+            return f"uncorrectable field(s): {', '.join(sorted(unknown))}", unknown
     return None
 
 
@@ -429,7 +448,13 @@ def read(path: Path | str, lock: bool = True, strict: bool = False) -> list[dict
             newer += 1
             if not extra:
                 continue
-            value = {k: v for k, v in value.items() if k not in extra}
+            if reason.startswith("uncorrectable"):
+                fields = {k: v for k, v in value["fields"].items() if k not in extra}
+                if not fields:
+                    continue
+                value = {**value, "fields": fields}
+            else:
+                value = {k: v for k, v in value.items() if k not in extra}
         try:
             record = validate_record(value, prefix=prefix, copy_result=False)
         except SchemaTooOld:
@@ -458,6 +483,10 @@ def next_id(entries: list[dict[str, Any]], kind: str) -> str:
     return str(max(numbers, default=0) + 1)
 
 
+def is_unbuilt(entry: dict[str, Any]) -> bool:
+    return entry.get("kind") == "decision" and entry.get("built") is False
+
+
 def allocate_id(entries: list[dict[str, Any]], kind: str) -> str:
     if kind not in KINDS:
         raise _error("record", f"unknown kind {kind!r}")
@@ -472,7 +501,9 @@ def retired_by(entries: list[dict[str, Any]]) -> dict[str, str]:
     return result
 
 
-def resolved_by(entries: list[dict[str, Any]]) -> dict[str, list[str]]:
+def resolved_by(
+    entries: list[dict[str, Any]], line_retired: Collection[str] = frozenset()
+) -> dict[str, list[str]]:
     active = {entry["id"]: entry for entry in entries}
     retired = retired_by(entries)
     applicability, _ = _decision_applicability(entries, retired)
@@ -480,7 +511,7 @@ def resolved_by(entries: list[dict[str, Any]]) -> dict[str, list[str]]:
     for entry in entries:
         if entry["kind"] not in ("claim", "decision"):
             continue
-        if retired.get(entry["id"]):
+        if retired.get(entry["id"]) or entry["id"] in line_retired:
             continue
         acceptable = (entry["kind"] == "claim" and entry["state"] == "accepted") or (
             entry["kind"] == "decision"
@@ -587,12 +618,20 @@ def project(entries: list[dict[str, Any]], *, validated: bool = False) -> list[d
     """
     if not validated:
         entries = validate_entries(entries)
+    # corrections.fold and reviews.fold index every other line as a record.
+    lines = [e for e in entries if e.get("kind") == retirements.KIND]
+    entries = [e for e in entries if e.get("kind") != retirements.KIND]
     entries = corrections.fold(entries)
     entries = reviews.fold(entries)
     retired = retired_by(entries)
-    answers = resolved_by(entries)
+    line_retired = retirements.effective(lines, retired)
+    answers = resolved_by(entries, line_retired)
+    conflicted = conflicts.derive(entries, answers, lines, line_retired, retired)
+    # Applicability keeps the supersession-only map: a line-retired prerequisite still holds.
     applicability, blocked = _decision_applicability(entries, retired)
-    statuses = support.evaluate(entries, retired, applicability)
+    statuses = support.evaluate(
+        entries, retired, applicability, {t: line["id"] for t, line in line_retired.items()}
+    )
     result = []
     for entry in entries:
         # Shallow by design. Only top-level keys are added below, and the two
@@ -607,7 +646,16 @@ def project(entries: list[dict[str, Any]], *, validated: bool = False) -> list[d
         projected["recorded_state"] = entry["state"]
         if entry["kind"] == "question" and answers[entry["id"]]:
             projected["state"] = "resolved"
-        projected["retired_by"] = retired.get(entry["id"], "")
+        if entry["id"] in conflicted:
+            projected["state"] = "conflicted"
+            projected["conflict"] = list(conflicted[entry["id"]])
+        in_conflict = [q for q, ids in conflicted.items() if entry["id"] in ids]
+        if in_conflict:
+            projected["in_conflict"] = in_conflict
+        line = line_retired.get(entry["id"])
+        projected["retired_by"] = line["id"] if line else retired.get(entry["id"], "")
+        if line:
+            projected["retired_reason"] = line["reason"]
         projected["resolved_by"] = list(answers[entry["id"]])
         if entry["kind"] == "decision":
             projected["applicable"] = applicability.get(entry["id"], False)
@@ -788,10 +836,60 @@ def _batch_refs(record: dict[str, Any], written: list[dict[str, Any]]) -> dict[s
             else group
             for group in record["supports"]
         ]
-    for field in ("corrects", "reviews"):
+    for field in ("corrects", "reviews", "retires"):
         if isinstance(record.get(field), str):
             record[field] = get(record[field])
     return record
+
+
+def _validated_batch_line(
+    entries: list[dict[str, Any]], written: list[dict[str, Any]], record: dict[str, Any]
+) -> dict[str, Any]:
+    """``record`` numbered and checked against ``entries``, ready to append."""
+    candidate = _batch_refs(copy.deepcopy(record), written)
+    # Transient CLI marker: never a ledger field, so it goes before any validation.
+    stated = candidate.pop("built_stated", False)
+    if candidate.get("kind") == corrections.KIND:
+        from_cli = not candidate.get("id")
+        if from_cli:
+            candidate["id"] = corrections.allocate(entries, str(candidate.get("corrects", "")))
+        validate_record(candidate, previous=entries)
+        if from_cli:
+            corrections.refuse(entries, candidate)
+    elif candidate.get("kind") == reviews.KIND:
+        if not candidate.get("id"):
+            candidate["id"] = reviews.allocate(entries, str(candidate.get("reviews", "")))
+            # Grounds are what the record owes under this lock, not what
+            # the caller saw before it.
+            reviews.refuse(entries, candidate)
+        validate_record(candidate, previous=entries)
+    elif candidate.get("kind") == retirements.KIND:
+        if not candidate.get("id"):
+            candidate["id"] = retirements.allocate(entries, str(candidate.get("retires", "")))
+            retirements.refuse(entries, candidate)
+        validate_record(candidate, previous=entries)
+    else:
+        if not candidate.get("id"):
+            # Superseding a line-retired record stays allowed: it is the undo path.
+            line_retired = {e["retires"] for e in entries if e.get("kind") == retirements.KIND} - {
+                t for e in entries for t in e.get("supersedes", [])
+            }
+            cited = {r for g in candidate.get("supports", []) for r in g}
+            cited |= set(candidate.get("depends_on", [])) | set(candidate.get("answers", []))
+            if retired_refs := sorted(cited & line_retired):
+                raise _error(
+                    "record", f"{retired_refs[0]} is retired; cite its successor or nothing"
+                )
+            if candidate.get("kind") == "decision" and not stated:
+                superseded = [e for e in entries if e.get("id") in candidate["supersedes"]]
+                if any(is_unbuilt(e) for e in superseded):
+                    raise _error(
+                        "record", "it supersedes an unbuilt decision; pass --built or --not-built"
+                    )
+            kind = candidate.get("kind") or ""
+            candidate["id"] = allocate_id(entries, kind)
+        validate_record(candidate, previous=entries)
+    return candidate
 
 
 def append_many(
@@ -812,29 +910,21 @@ def append_many(
         # would block against the lock this call already holds.
         entries = read(path, lock=False, strict=True)
         written: list[dict[str, Any]] = []
+        expanded: list[dict[str, Any]] = []
         for record in records:
-            candidate = _batch_refs(copy.deepcopy(record), written)
-            if candidate.get("kind") == corrections.KIND:
-                from_cli = not candidate.get("id")
-                if from_cli:
-                    candidate["id"] = corrections.allocate(
-                        entries, str(candidate.get("corrects", ""))
-                    )
-                validate_record(candidate, previous=entries)
-                if from_cli:
-                    corrections.refuse(entries, candidate)
-            elif candidate.get("kind") == reviews.KIND:
-                if not candidate.get("id"):
-                    candidate["id"] = reviews.allocate(entries, str(candidate.get("reviews", "")))
-                    # Grounds are what the record owes under this lock, not what
-                    # the caller saw before it.
-                    reviews.refuse(entries, candidate)
-                validate_record(candidate, previous=entries)
+            if record.get("kind") == retirements.KIND and record.get("expand"):
+                expanded.extend(retirements.expand(entries, record))
             else:
-                if not candidate.get("id"):
-                    kind = candidate.get("kind") or ""
-                    candidate["id"] = allocate_id(entries, kind)
-                validate_record(candidate, previous=entries)
+                expanded.append(record)
+        for number, record in enumerate(expanded, 1):
+            try:
+                candidate = _validated_batch_line(entries, written, record)
+            except LedgerError as exc:
+                if len(records) == 1:
+                    raise
+                raise LedgerError(
+                    f"docket: line {number}: {str(exc).removeprefix('docket: ')}"
+                ) from exc
             entries.append(candidate)
             written.append(candidate)
         if dry_run:

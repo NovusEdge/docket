@@ -15,11 +15,16 @@ import textwrap
 from docket import corrections, env, ledger, support, where
 from docket.cli.term import _DIM, _STATE_COLOR, _c, _match, _use_color
 from docket.context_model import positions
-from docket.env import LEDGER, justification_sets, read, retired_by
+from docket.env import LEDGER, justification_sets, read
 from docket.ledger import project
 
 _LIST_ID_W, _LIST_STATE_W = 5, 9
 _LIST_HEAD_W = _LIST_ID_W + 1 + _LIST_STATE_W + 1  # clears the id+state columns
+
+
+def _state_label(e: dict) -> str:
+    state = e.get("state", "")
+    return f"{state}, not built" if state == "adopted" and ledger.is_unbuilt(e) else state
 
 
 def _list_dim_tail(line: str, marker: str, use_color: bool) -> str:
@@ -39,6 +44,9 @@ _DERIVED_FIELDS = frozenset(
     {
         "recorded_state",
         "retired_by",
+        "retired_reason",
+        "conflict",
+        "in_conflict",
         "resolved_by",
         "applicable",
         "blocked_by",
@@ -76,9 +84,8 @@ def cmd_list(args: argparse.Namespace) -> int:
         return 2
     query = where.parse(getattr(args, "where", None) or "")
     entries = project(read(env.ledger_path()), validated=True)
-    retired = retired_by(entries)
     if not args.superseded and not query.wants_retired:
-        entries = [e for e in entries if e.get("id") not in retired]
+        entries = [e for e in entries if not e.get("retired_by")]
     if args.state:
         entries = [e for e in entries if e.get("state") == args.state]
     if getattr(args, "kind", None):
@@ -109,18 +116,19 @@ def cmd_list(args: argparse.Namespace) -> int:
             # makes the mode scannable and pipeable into grep.
             room = max(width - _LIST_ID_W - _LIST_STATE_W - 2, 20)
             question = textwrap.shorten(e["text"], width=room, placeholder="...")
-            print(f"{id_str} {e['state']:<{_LIST_STATE_W}} {question}")
+            print(f"{id_str} {_state_label(e):<{_LIST_STATE_W}} {question}")
         return 0
 
     for e in entries:
         sets = justification_sets(e)
         # " | " separates alternatives; each alternative's own ids stay comma-joined.
         dep = f"  <- {' | '.join(','.join(s) for s in sets)}" if sets else ""
-        gone = f"  (superseded by {retired[e['id']]})" if e.get("id") in retired else ""
+        verb = "retired" if e.get("retired_reason") else "superseded"
+        gone = f"  ({verb} by {e['retired_by']})" if e.get("retired_by") else ""
 
         id_str = _c(_STATE_COLOR.get(e["state"], _DIM), f"{e['id']:<{_LIST_ID_W}}", use_color)
         state_str = _c(
-            _STATE_COLOR.get(e["state"], _DIM), f"{e['state']:<{_LIST_STATE_W}}", use_color
+            _STATE_COLOR.get(e["state"], _DIM), f"{_state_label(e):<{_LIST_STATE_W}}", use_color
         )
 
         avail = max(width - _LIST_HEAD_W, 20)
@@ -190,7 +198,7 @@ def cmd_show(args: argparse.Namespace) -> int:
             print(line)
 
     for line in textwrap.wrap(
-        f"{e['id']}  {e.get('kind', '')}  {e.get('state', '')}  {e.get('text', '')}",
+        f"{e['id']}  {e.get('kind', '')}  {_state_label(e)}  {e.get('text', '')}",
         width=width,
         subsequent_indent=" " * 15,
     ):
@@ -203,15 +211,18 @@ def cmd_show(args: argparse.Namespace) -> int:
     supersedes = e.get("supersedes") or []
     if supersedes:
         field("Supersedes", ", ".join(cite(i) for i in supersedes))
-    retired = retired_by(entries)
-    if e["id"] in retired:
-        field("Superseded by", cite(retired[e["id"]]))
+    if e.get("retired_by"):
+        field("Retired by" if e.get("retired_reason") else "Superseded by", cite(e["retired_by"]))
+    if e.get("retired_reason"):
+        field("Reason", e["retired_reason"])
     if e.get("depends_on"):
         field("Depends on", ", ".join(cite(i) for i in e["depends_on"]))
     if e.get("answers"):
         field("Answers", ", ".join(cite(i) for i in e["answers"]))
     if e.get("resolved_by"):
         field("Resolved by", ", ".join(cite(i) for i in e["resolved_by"]))
+    if e.get("conflict"):
+        field("Conflict", ", ".join(cite(i) for i in e["conflict"]))
     if e.get("decided_by"):
         field("Decided by", e["decided_by"])
     if e.get("cost_if_wrong"):

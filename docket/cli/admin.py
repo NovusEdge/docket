@@ -19,6 +19,7 @@ from docket.ledger import (
     SchemaTooOld,
     _ledger_lock,
     append,
+    project,
     rebind,
     stale_keys,
     validate_record,
@@ -196,6 +197,7 @@ def cmd_check(args: argparse.Namespace) -> int:
 
     faults: list[str] = []
     good: list[dict] = []
+    checked_lines: list[dict] = []
     # One index threaded through the loop. Rebuilding it per record made doctor
     # quadratic in ledger size, which is the cost read() and validate_entries
     # already shed.
@@ -205,6 +207,7 @@ def cmd_check(args: argparse.Namespace) -> int:
     records = 0
     correction_lines = 0
     review_lines = 0
+    retirement_lines = 0
     for number, line in enumerate(lines, 1):
         if not line.strip():
             continue
@@ -213,9 +216,15 @@ def cmd_check(args: argparse.Namespace) -> int:
         except json.JSONDecodeError as exc:
             faults.append(f"line {number}: invalid JSON: {exc.msg}")
             continue
-        if isinstance(record, dict) and record.get("kind") in ("correction", "review"):
+        if isinstance(record, dict) and record.get("kind") in (
+            "correction",
+            "review",
+            "retirement",
+        ):
             if record["kind"] == "review":
                 review_lines += 1
+            elif record["kind"] == "retirement":
+                retirement_lines += 1
             else:
                 correction_lines += 1
             # Kept out of seen: a feature that names a correction id names
@@ -229,6 +238,7 @@ def cmd_check(args: argparse.Namespace) -> int:
                 faults.append(f"line {number}: {str(exc).removeprefix('docket: ')}")
             else:
                 prefix.add(checked)
+                checked_lines.append(checked)
             continue
         records += 1
         ident = str(record.get("id", "")) if isinstance(record, dict) else ""
@@ -260,6 +270,7 @@ def cmd_check(args: argparse.Namespace) -> int:
             faults.append(f"line {number}: {str(exc).removeprefix('docket: ')}")
         else:
             good.append(checked)
+            checked_lines.append(checked)
             prefix.add(checked)
 
     failed = bool(faults)
@@ -267,9 +278,17 @@ def cmd_check(args: argparse.Namespace) -> int:
         summary = f"{records} record{'s' if records != 1 else ''}"
         if correction_lines:
             summary += f" and {correction_lines} correction{'s' if correction_lines != 1 else ''}"
+        if retirement_lines:
+            summary += f" and {retirement_lines} retirement{'s' if retirement_lines != 1 else ''}"
         if review_lines:
             summary += f" and {review_lines} review{'s' if review_lines != 1 else ''}"
         print(f"docket: {path} reads cleanly, {summary}")
+        # Warnings only: `just release` runs check under set -e, and a conflict
+        # is resolved with docket resolve, not by repairing the file.
+        for item in project(checked_lines, validated=True):
+            if item.get("conflict"):
+                ids = item["conflict"]
+                print(f"warning: {item['id']} has conflicting answers: {', '.join(ids)}")
     else:
         print(f"docket: {path} has {len(faults)} fault{'s' if len(faults) != 1 else ''}")
         for fault in faults:

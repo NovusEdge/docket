@@ -16,7 +16,11 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from docket import ROOT, ledger  # noqa: E402
+from docket import (  # noqa: E402
+    ROOT,
+    ledger,
+    retirements,  # noqa: E402
+)
 from docket import env as docket_env  # noqa: E402
 from docket.cli import autoscope as cli_autoscope  # noqa: E402
 from docket.cli import context_cmd as cli_context_cmd  # noqa: E402
@@ -34,7 +38,6 @@ DOCKET = str(Path(__file__).resolve().parent.parent / "bin" / "docket")
 docket_cli = types.SimpleNamespace(
     make_record=make_record,
     read=docket_env.read,
-    retired_by=docket_env.retired_by,
     _graph_payload=cli_graph._graph_payload,
     auto_scope_files=cli_autoscope.auto_scope_files,
 )
@@ -506,7 +509,7 @@ class GraphDispatchTests(unittest.TestCase):
             result = run(root, "init")
             self.assertEqual(result.returncode, 0, result.stderr)
             entries = docket_cli.read(ledger)
-            payload = docket_cli._graph_payload(entries, docket_cli.retired_by(entries))
+            payload = docket_cli._graph_payload(entries)
             self.assertEqual(payload["version"], 2)
             by_id = {entry["id"]: entry for entry in payload["entries"]}
             self.assertEqual(by_id["d1"]["kind"], "decision")
@@ -979,6 +982,336 @@ def _graph_args(**overrides):
     return argparse.Namespace(**values)
 
 
+class RetireLineReaderTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        (self.root / ".git").mkdir()
+        path = self.root / ".docket" / "ledger.jsonl"
+        path.parent.mkdir()
+        line = retirements.make("c1", "Redundant with the code.", author="test")
+        line["id"] = "c1.x1"
+        records = [
+            make_record(
+                "claim", "Writes are durable.", state="accepted", author="test", record_id="c1"
+            ),
+            make_record(
+                "claim", "Reads are fast.", state="accepted", author="test", record_id="c2"
+            ),
+            line,
+        ]
+        path.write_text("".join(json.dumps(item) + "\n" for item in records))
+
+    def test_list_hides_a_line_retired_record_unless_asked(self):
+        plain = run(self.root, "list", "--plain").stdout
+        self.assertNotIn("c1", plain)
+        self.assertIn("c2", plain)
+        self.assertIn("c1", run(self.root, "list", "--plain", "--superseded").stdout)
+
+    def test_show_names_the_retire_line_and_its_reason(self):
+        out = run(self.root, "show", "c1").stdout
+        self.assertIn("Retired by: c1.x1", out)
+        self.assertIn("Reason: Redundant with the code.", out)
+
+    def test_graph_draws_the_record_as_retired(self):
+        result = run(self.root, "graph", "--no-interactive", "--plain")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("retired by c1.x1", result.stdout)
+
+
+class RetireCliTests(unittest.TestCase):
+    def test_retire_prints_the_line_and_warns_about_citers(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".git").mkdir()
+            self.assertEqual(
+                run(root, "claim", "Writes are always durable.", "--scope", ".").returncode, 0
+            )
+            second = run(
+                root, "claim", "Reads are always fast.", "--supports", "c1", "--scope", "."
+            )
+            self.assertEqual(second.returncode, 0, second.stderr)
+            result = run(root, "retire", "c1", "--reason", "In the code.")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout.strip(), "c1.x1  retires c1")
+            self.assertIn("records citing c1 now owe review: c2", result.stderr)
+            missing = run(root, "retire", "c9", "--reason", "x")
+            self.assertEqual(missing.returncode, 1)
+
+
+class ResolveCliTests(unittest.TestCase):
+    def test_resolve_prints_a_retire_line_per_loser_and_the_consequences(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".git").mkdir()
+            self.assertEqual(run(root, "question", "Which store do we use?").returncode, 0)
+            for text in ("Use Postgres for storage", "Use SQLite for storage"):
+                made = run(
+                    root,
+                    "decision",
+                    text,
+                    "--choice",
+                    text.split()[1],
+                    "--cost",
+                    "none",
+                    "--answers",
+                    "q1",
+                    "--scope",
+                    ".",
+                )
+                self.assertEqual(made.returncode, 0, made.stderr)
+            self.assertEqual(
+                run(
+                    root,
+                    "claim",
+                    "Postgres is installed on every host.",
+                    "--state",
+                    "accepted",
+                    "--supports",
+                    "d2",
+                    "--scope",
+                    ".",
+                ).returncode,
+                0,
+            )
+            result = run(root, "resolve", "q1", "--keep", "d1")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout.strip(), "d2.x1  retires d2")
+            self.assertIn("records citing d2 now owe review", result.stderr)
+            again = run(root, "resolve", "q1", "--keep", "d1")
+            self.assertEqual(again.returncode, 1)
+            self.assertIn("q1 is not conflicted", again.stderr)
+
+
+class OweReviewNoteTests(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.root = Path(self._tmp.name)
+        (self.root / ".git").mkdir()
+
+    def make(self, *args):
+        result = run(self.root, *args, "--scope", ".")
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def decision(self, text, *extra):
+        self.make("decision", text, "--choice", text.split()[1], "--cost", "none", *extra)
+
+    def test_retire_leaves_a_question_out_of_the_owe_review_list(self):
+        self.make("claim", "Writes are always durable.", "--state", "accepted")
+        self.make("question", "Does anything depend on durable writes?", "--supports", "c1")
+        self.make("claim", "Reads are always fast.", "--state", "accepted", "--supports", "c1")
+        result = run(self.root, "retire", "c1", "--reason", "In the code.")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("now owe review: c2", result.stderr)
+        self.assertNotIn("q1", result.stderr)
+
+    def test_resolve_leaves_records_it_retires_out_of_the_owe_review_list(self):
+        self.make("question", "Which store do we use?")
+        self.decision("Use Postgres for storage", "--answers", "q1")
+        self.decision("Use SQLite for storage", "--answers", "q1")
+        self.decision("Use MySQL for storage", "--answers", "q1", "--supports", "d2")
+        self.make(
+            "claim", "SQLite is an embedded database.", "--state", "accepted", "--supports", "d2"
+        )
+        result = run(self.root, "resolve", "q1", "--keep", "d1")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("records citing d2 now owe review: c1", result.stderr)
+        self.assertNotIn("d3", result.stderr.replace("d3.x1", ""))
+
+
+class RetireStrandedQuestionTests(unittest.TestCase):
+    def check(self, answerer, *answerer_args):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".git").mkdir()
+            self.assertEqual(run(root, "question", "Which store do we use?").returncode, 0)
+            made = run(root, answerer, *answerer_args, "--answers", "q1", "--scope", ".")
+            self.assertEqual(made.returncode, 0, made.stderr)
+            result = run(root, "retire", "c1" if answerer == "claim" else "d1", "--reason", "x")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("are open again: q1", result.stderr)
+
+    def test_retiring_a_claim_that_answered_a_question(self):
+        self.check("claim", "The store is Postgres", "--state", "accepted")
+
+    def test_retiring_a_decision_that_answered_a_question(self):
+        self.check("decision", "Use Postgres for storage", "--choice", "Postgres", "--cost", "none")
+
+
+class ReopenNoteTests(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.root = Path(self._tmp.name)
+        (self.root / ".git").mkdir()
+        self.assertEqual(run(self.root, "question", "Which store do we use?").returncode, 0)
+        self.assertEqual(self.answer("Use Postgres for storage", "--answers", "q1").returncode, 0)
+
+    def answer(self, text, *extra):
+        return run(
+            self.root,
+            "decision",
+            text,
+            "--choice",
+            text.split()[1],
+            "--cost",
+            "none",
+            "--scope",
+            ".",
+            *extra,
+        )
+
+    def test_superseding_the_only_answer_says_the_question_is_open_again(self):
+        result = self.answer(
+            "Use SQLite for storage", "--supersedes", "d1", "--supersede-reason", "restate"
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("q1 is open again", result.stderr)
+        self.assertIn("--answers q1", result.stderr)
+
+    def test_repeating_answers_keeps_it_quiet(self):
+        result = self.answer(
+            "Use SQLite for storage",
+            "--answers",
+            "q1",
+            "--supersedes",
+            "d1",
+            "--supersede-reason",
+            "restate",
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("open again", result.stderr)
+
+    def test_a_question_another_record_still_answers_stays_quiet(self):
+        other = run(
+            self.root,
+            "claim",
+            "Postgres is installed everywhere.",
+            "--state",
+            "accepted",
+            "--answers",
+            "q1",
+            "--scope",
+            ".",
+        )
+        self.assertEqual(other.returncode, 0, other.stderr)
+        result = self.answer(
+            "Use MySQL for storage", "--supersedes", "d1", "--supersede-reason", "restate"
+        )
+        self.assertNotIn("open again", result.stderr)
+
+    def test_a_batch_note_names_the_question(self):
+        line = json.dumps(
+            {
+                "kind": "decision",
+                "text": "Use SQLite for storage",
+                "choice": "SQLite",
+                "alternatives": ["Postgres"],
+                "rationale": "Simpler to run.",
+                "cost_if_wrong": "none",
+                "scope": ["."],
+                "supersedes": ["d1"],
+                "supersede_reason": "restate",
+            }
+        )
+        batch = self.root / "batch.jsonl"
+        batch.write_text(line + "\n")
+        result = run(self.root, "record", str(batch))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("q1 is open again", result.stderr)
+
+
+class DivergedConflictShowTests(unittest.TestCase):
+    def test_show_names_the_answers_when_both_are_retired(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".git").mkdir()
+            path = root / ".docket" / "ledger.jsonl"
+            path.parent.mkdir()
+            records = [
+                make_record("question", "Which store do we use?", author="test", record_id="q1"),
+                *(
+                    make_record(
+                        "decision",
+                        f"Use store {n} for storage",
+                        choice=f"store {n}",
+                        author="test",
+                        record_id=f"d{n}",
+                        answers=["q1"],
+                    )
+                    for n in (1, 2)
+                ),
+            ]
+            for target, kept in (("d2", "d1"), ("d1", "d2")):
+                line = retirements.make(target, "x", question="q1", kept=kept, author="test")
+                line["id"] = f"{target}.x1"
+                records.append(line)
+            path.write_text("".join(json.dumps(item) + "\n" for item in records))
+            out = run(root, "show", "q1").stdout
+            self.assertIn("Conflict: d1 (Use store 1", out)
+            self.assertIn("d2 (Use store 2", out)
+
+
+class DerivedFieldTests(unittest.TestCase):
+    def test_fields_accepts_the_conflict_and_retirement_fields(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".git").mkdir()
+            self.assertEqual(run(root, "question", "Which store do we use?").returncode, 0)
+            result = run(
+                root, "list", "--json", "--fields", "id,conflict,in_conflict,retired_reason"
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(json.loads(result.stdout)[0]["id"], "q1")
+
+
+class UnbuiltCliTests(unittest.TestCase):
+    def test_not_built_shows_in_list_show_and_where(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".git").mkdir()
+            result = run(
+                root,
+                "decision",
+                "Docket subsumes dominated sets.",
+                "--choice",
+                "x",
+                "--not-built",
+                "--scope",
+                ".",
+                "--cost",
+                "none",
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            result = run(root, "list", "--where", "is:unbuilt", "--plain")
+            self.assertIn("d1", result.stdout)
+            self.assertIn("adopted, not built", result.stdout)
+            self.assertIn("adopted, not built", run(root, "show", "d1").stdout)
+            self.assertIn("not built", run(root, "context").stdout)
+            successor = run(
+                root,
+                "decision",
+                "Docket subsumes sets eagerly.",
+                "--choice",
+                "y",
+                "--supersedes",
+                "d1",
+                "--supersede-reason",
+                "restate",
+                "--scope",
+                ".",
+                "--cost",
+                "none",
+            )
+            self.assertEqual(successor.returncode, 1)
+            self.assertIn("--built or --not-built", successor.stderr)
+            self.assertEqual(
+                run(root, "list", "--where", "is:unbuilt", "--plain").stdout.count("d1"), 1
+            )
+
+
 class WhereCliTests(unittest.TestCase):
     def list_ids(self, root, *flags):
         result = run(root, "list", "--json", *flags)
@@ -1160,6 +1493,169 @@ class FeatureSkillTests(unittest.TestCase):
             "feature guidance belongs in docket-feature, or it loads on every "
             "task that records a claim",
         )
+
+
+class BatchEventLineTests(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.root = Path(self._tmp.name)
+        (self.root / ".git").mkdir()
+        (self.root / ".docket").mkdir()
+        (self.root / ".docket" / "ledger.jsonl").touch()
+        self.assertEqual(
+            run(
+                self.root,
+                "claim",
+                "Writes are always durable.",
+                "--state",
+                "accepted",
+                "--scope",
+                ".",
+            ).returncode,
+            0,
+        )
+        made = run(
+            self.root,
+            "claim",
+            "Reads are always fast.",
+            "--state",
+            "accepted",
+            "--supports",
+            "c1",
+            "--scope",
+            ".",
+        )
+        self.assertEqual(made.returncode, 0, made.stderr)
+        self.ledger = self.root / ".docket" / "ledger.jsonl"
+
+    def record_batch(self, *lines):
+        env = dict(os.environ)
+        env["DOCKET_HOME"] = str(self.root / "global")
+        env["DOCKET_AUTHOR"] = "test"
+        env["DOCKET_NO_UPDATE_CHECK"] = "1"
+        env["XDG_STATE_HOME"] = str(self.root / "state")
+        result = subprocess.run(
+            [sys.executable, DOCKET, "record", "-"],
+            cwd=self.root,
+            env=env,
+            input="\n".join(json.dumps(line) for line in lines),
+            capture_output=True,
+            text=True,
+        )
+        return result.returncode, result.stdout, result.stderr
+
+    def test_a_batch_mixes_records_and_event_lines(self):
+        code, out, err = self.record_batch(
+            {
+                "kind": "claim",
+                "text": "Docket reads are fast.",
+                "state": "accepted",
+                "supersedes": ["c1"],
+                "supersede_reason": "restate",
+                "scope": ["."],
+                "cost_if_wrong": "none",
+            },
+            {"kind": "retirement", "retires": "c2", "reason": "Redundant with @1."},
+            {
+                "kind": "correction",
+                "corrects": "@1",
+                "fields": {"rationale": "Measured."},
+                "reason": "Add why.",
+            },
+        )
+        self.assertEqual(code, 0, err)
+        self.assertIn("c2.x1  retires c2", out)
+        self.assertIn("c3.1  corrects c3", out)
+        self.assertNotIn("Traceback", err)
+
+    def test_an_id_on_a_batch_line_is_refused(self):
+        code, _, err = self.record_batch(
+            {"kind": "retirement", "id": "c2.x1", "retires": "c2", "reason": "R."}
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("line 1: unknown field(s): id", err)
+
+    def test_the_expand_marker_is_not_a_batch_field(self):
+        code, _, err = self.record_batch(
+            {"kind": "retirement", "retires": "c2", "reason": "R.", "expand": True}
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("line 1: unknown field(s): expand", err)
+
+    def test_a_failing_event_line_writes_nothing(self):
+        before = self.ledger.read_text()
+        code, _, err = self.record_batch(
+            {
+                "kind": "claim",
+                "text": "Docket reads are fast.",
+                "scope": ["."],
+                "cost_if_wrong": "none",
+            },
+            {"kind": "review", "reviews": "c2", "note": "Nothing is owed yet."},
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("line 2", err)
+        self.assertIn("nothing to review", err)
+        self.assertEqual(self.ledger.read_text(), before)
+
+    def test_a_review_after_its_flagging_line_succeeds(self):
+        code, out, err = self.record_batch(
+            {"kind": "retirement", "retires": "c1", "reason": "In the code."},
+            {"kind": "review", "reviews": "c2", "note": "Still stands."},
+        )
+        self.assertEqual(code, 0, err)
+        self.assertIn("c2.r1", out)
+
+    def test_a_second_review_of_one_record_fails_the_batch(self):
+        code, _, err = self.record_batch(
+            {"kind": "retirement", "retires": "c1", "reason": "In the code."},
+            {"kind": "review", "reviews": "c2", "note": "Still stands."},
+            {"kind": "review", "reviews": "c2", "note": "Again."},
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("line 3", err)
+
+    def test_a_correction_goes_through_the_headline_rule(self):
+        code, _, err = self.record_batch(
+            {
+                "kind": "correction",
+                "corrects": "c1",
+                "fields": {"text": "Too short."},
+                "reason": "x",
+            }
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("line 1", err)
+        self.assertIn("words", err)
+
+    def test_an_unhashable_kind_is_a_clean_error(self):
+        code, _, err = self.record_batch({"kind": ["x"], "text": "Some four word text."})
+        self.assertEqual(code, 1)
+        self.assertNotIn("Traceback", err)
+        self.assertIn("line 1", err)
+
+    def test_a_correction_cannot_target_an_event_line(self):
+        code, _, err = self.record_batch(
+            {"kind": "retirement", "retires": "c2", "reason": "R."},
+            {"kind": "correction", "corrects": "@1", "fields": {"text": "x"}, "reason": "y"},
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("line 2: a correction can only target a record", err)
+
+    def test_a_non_boolean_built_is_refused(self):
+        code, _, err = self.record_batch(
+            {
+                "kind": "decision",
+                "text": "Docket subsumes dominated sets.",
+                "choice": "x",
+                "built": "no",
+                "scope": ["."],
+                "cost_if_wrong": "none",
+            }
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("line 1: built must be true or false", err)
 
 
 if __name__ == "__main__":

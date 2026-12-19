@@ -20,6 +20,10 @@ export interface DocketRecord {
   retired_by?: string | null
   support?: string | null
   review_owed?: unknown[] | null
+  built?: boolean
+  retired_reason?: string | null
+  conflict?: string[] | null
+  in_conflict?: string[]
 }
 
 export interface Payload { records: DocketRecord[]; shown: string[] | null; title: string }
@@ -122,6 +126,7 @@ export function problemsOf(r: DocketRecord): string[] {
   const p: string[] = []
   if (r.state === 'open') p.push('open')
   if (r.state === 'disputed') p.push('disputed')
+  if (r.state === 'conflicted') p.push('conflicted')
   if (r.state === 'unassessed') p.push('unassessed')
   if (r.review_owed?.length) p.push('review owed')
   if (r.support === 'unsupported') p.push('unsupported')

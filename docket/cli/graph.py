@@ -23,11 +23,11 @@ from docket.cli.term import (
     _use_glyphs,
 )
 from docket.context_model import positions
-from docket.env import justification_sets, read, retired_by
+from docket.env import justification_sets, read
 from docket.ledger import graph_payload, project
 
 
-def _node_info(e: dict, retired: dict[str, str]) -> dict:
+def _node_info(e: dict) -> dict:
     """Precompute what every graph renderer needs from one entry.
 
     supports is the union of ids across every alternative set, in first-seen
@@ -50,7 +50,7 @@ def _node_info(e: dict, retired: dict[str, str]) -> dict:
         "cost": e.get("cost_if_wrong", ""),
         "sets": sets,
         "supports": supports,
-        "retired_by": retired.get(e["id"], ""),
+        "retired_by": e.get("retired_by", ""),
         "supersedes": e.get("supersedes", []),
         "depends_on": e.get("depends_on", []),
         "answers": e.get("answers", []),
@@ -88,21 +88,20 @@ def _blocked_text(info: dict) -> str:
     return ""
 
 
-def _graph_entries(args: argparse.Namespace) -> tuple[list[dict], dict[str, str]]:
+def _graph_entries(args: argparse.Namespace) -> list[dict]:
     """Entries for `graph`, including retired ones.
 
     Unlike cmd_list, retired entries stay in, or the edges a later entry drew
     to them would dangle.
     """
     entries = project(read(env.ledger_path()), validated=True)
-    retired = retired_by(entries)
     if args.state:
         entries = [e for e in entries if e.get("state") == args.state]
     if args.find:
         entries = [e for e in entries if _match(e, args.find)]
     if getattr(args, "kind", None):
         entries = [e for e in entries if e.get("kind") == args.kind]
-    return entries, retired
+    return entries
 
 
 def _graph_viewer_path() -> Path:
@@ -126,7 +125,7 @@ def _graph_viewer_error(viewer: Path) -> None:
     )
 
 
-def _graph_payload(entries: list[dict], retired: dict[str, str]) -> dict:
+def _graph_payload(entries: list[dict]) -> dict:
     """Serialize only the normalized graph model consumed by the Go viewer."""
     return graph_payload(entries)
 
@@ -143,7 +142,6 @@ def _filter_command() -> list[str]:
 
 def _run_graph_viewer(
     entries: list[dict],
-    retired: dict[str, str],
     pretty: bool = False,
     where_text: str = "",
     ids: list[str] | None = None,
@@ -154,7 +152,7 @@ def _run_graph_viewer(
     try:
         fd, raw_path = tempfile.mkstemp(prefix="docket-graph-", suffix=".json")
         temp_path = Path(raw_path)
-        payload = _graph_payload(entries, retired)
+        payload = _graph_payload(entries)
         if where_text:
             payload["filter"] = {"query": where_text, "ids": ids or []}
         with os.fdopen(fd, "w", encoding="utf-8") as data_file:
@@ -190,7 +188,7 @@ def _run_graph_viewer(
 
 
 def _state_glyph(state: str, glyphs: dict, use_color: bool) -> str:
-    g = glyphs["open"] if state == "open" else glyphs["bullet"]
+    g = glyphs["open"] if state in ("open", "conflicted") else glyphs["bullet"]
     return _c(_STATE_COLOR.get(state, _DIM), g, use_color)
 
 
@@ -199,7 +197,7 @@ def _label(info: dict, glyphs: dict, use_color: bool) -> tuple[str, int]:
     its printable width (ANSI codes have zero display width, so the width is
     computed from an uncoloured copy rather than len() on the coloured one)."""
     rest = f"{info['id']:<4}{info['state']:<11}"
-    plain_glyph = glyphs["open"] if info["state"] == "open" else glyphs["bullet"]
+    plain_glyph = glyphs["open"] if info["state"] in ("open", "conflicted") else glyphs["bullet"]
     plain = f"{plain_glyph} {rest}"
     colored = f"{_state_glyph(info['state'], glyphs, use_color)} {rest}"
     return colored, len(plain)
@@ -453,13 +451,11 @@ def _rail_join(
     return _c(_DIM, row, use_color)
 
 
-def _render_graph(
-    entries: list[dict], retired: dict[str, str], args: argparse.Namespace, style: str
-) -> int:
+def _render_graph(entries: list[dict], args: argparse.Namespace, style: str) -> int:
     use_color = False if args.plain else True if args.pretty else _use_color()
     glyphs = _GRAPH_GLYPHS if _use_glyphs() else _GRAPH_GLYPHS_ASCII
     width = shutil.get_terminal_size().columns
-    nodes = {e["id"]: _node_info(e, retired) for e in entries}
+    nodes = {e["id"]: _node_info(e) for e in entries}
     at = positions(entries)
     entries_desc = sorted(entries, key=lambda e: at[e["id"]], reverse=True)
 
@@ -477,13 +473,11 @@ def _render_graph(
     return 0
 
 
-def _render_static(
-    entries: list[dict], retired: dict[str, str], args: argparse.Namespace, style: str
-) -> int:
+def _render_static(entries: list[dict], args: argparse.Namespace, style: str) -> int:
     if not entries:
         print("docket: nothing recorded")
         return 0
-    return _render_graph(entries, retired, args, style)
+    return _render_graph(entries, args, style)
 
 
 def cmd_graph(args: argparse.Namespace) -> int:
@@ -511,7 +505,7 @@ def cmd_graph(args: argparse.Namespace) -> int:
         print("docket: --interactive requires terminal stdin and stdout", file=sys.stderr)
         return 1
 
-    entries, retired = _graph_entries(args)
+    entries = _graph_entries(args)
     if not entries:
         print("docket: nothing recorded")
         return 0
@@ -525,15 +519,14 @@ def cmd_graph(args: argparse.Namespace) -> int:
             _graph_viewer_error(viewer)
             if interactive:
                 return 1
-            return _render_static(shown, retired, args, "compact")
+            return _render_static(shown, args, "compact")
         # The viewer gets every record the other flags allow, so clearing its
         # filter brings them back; --where travels as its initial filter.
         return _run_graph_viewer(
             entries,
-            retired,
             pretty=bool(getattr(args, "pretty", False)),
             where_text=where_text,
             ids=[e["id"] for e in shown],
         )
 
-    return _render_static(shown, retired, args, style or "forest")
+    return _render_static(shown, args, style or "forest")

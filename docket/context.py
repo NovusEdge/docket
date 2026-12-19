@@ -234,6 +234,7 @@ def build_context(
         blocking_cache=blocking_cache,
         verify=_VERIFY_TRIAL,
         owed_count=sum(support.surfaced(item, "flagged") for item in history),
+        conflict_count=sum(1 for item in history if item.get("conflict")),
         read_time=read_time_root is not None,
     )
     budget.shrink_prefix(feature_prefix + short)

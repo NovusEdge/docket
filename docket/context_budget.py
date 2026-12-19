@@ -43,6 +43,7 @@ class Admission:
         blocking_cache: dict[str, list[list[str]]],
         verify: bool = False,
         owed_count: int = 0,
+        conflict_count: int = 0,
         read_time: bool = False,
     ) -> None:
         self.by_id = by_id
@@ -57,6 +58,7 @@ class Admission:
         self.hard_limit = hard_limit
         self.retired_count = retired_count
         self.owed_count = owed_count
+        self.conflict_count = conflict_count
         self.no_match = no_match
         self.blocking_cache = blocking_cache
         self.verify = verify
@@ -113,6 +115,7 @@ class Admission:
             missing_count,
             retired_count=self.retired_count,
             owed_count=self.owed_count,
+            conflict_count=self.conflict_count,
             no_match=self.no_match,
             read_time=self.read_time,
         )

@@ -80,6 +80,16 @@ Pass `--supersede-reason`: `restate` for wording or link changes, `revise` for a
 3. Check the record against its changed grounds, then run `docket review ID`. It acknowledges only the record's own revised, unassessed, disputed, or circular grounds.
 4. A flag inherited from a flagged or blocked ground clears when you review or fix that ground. `docket review` refuses such a record, so work down to the ground.
 
+## Retire, resolve and unbuilt decisions
+
+A record that no longer belongs in the current view but was not replaced: `docket retire ID --reason TEXT`. It hides the record and flags its citers `because: retired`; use `--supersede-reason reverse` when the record was wrong.
+
+A question with two current answers reads `conflicted`. Check with `docket list --where is:conflicted`, then `docket resolve qN --keep ID`, which retires the other answers. Recording a second answer is never refused.
+
+A decision designed but not yet implemented takes `--not-built`; find them with `docket list --where is:unbuilt`. Superseding one needs `--built` or `--not-built`. One record per decision a reviewer could reverse, not one per fix, and no alternative may equal the choice.
+
+`docket record` batches may also carry correction, review and retirement lines, applied in order.
+
 ## Correct a record
 
 Use `docket correct` when a record was written down wrong and its commitment still holds: a wrong scope, a question-shaped headline, a stale rationale.

@@ -62,9 +62,10 @@ def validate(record: dict[str, Any], prefix: Prefix | None) -> dict[str, Any]:
     if target is None or target["kind"] not in ("claim", "decision"):
         raise _error(ident, f"reviews unknown, later, or non-claim/decision ID {target_id!r}")
     for ground, head in grounds.items():
-        for ref in (ground, head):
-            if ref not in prefix.by_id:
-                raise _error(ident, f"grounds refer to unknown or later ID {ref!r}")
+        if ground not in prefix.by_id:
+            raise _error(ident, f"grounds refer to unknown or later ID {ground!r}")
+        if head not in prefix.by_id and head not in prefix.retirements:
+            raise _error(ident, f"grounds refer to unknown or later ID {head!r}")
     if number <= prefix.reviews.get(target_id, 0):
         raise _error(ident, "review numbers must increase for each record; gaps are allowed")
     return copy.deepcopy(record)

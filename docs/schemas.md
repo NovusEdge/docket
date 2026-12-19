@@ -27,6 +27,10 @@ Every command refuses a ledger older than the docket reading it, and `docket mig
 
 The migration rewrites every place a record names another by id: relations, correction and review targets, and id mentions in record prose. The prose fields are `text`, `choice`, `alternatives`, `rationale`, `cost_if_wrong` and `revisit`, a correction's fields and reason, and a review's note. Each mention is replaced once, so shifted ids never chain: `d4` becoming `d2` does not then become `d1`. A schema 1 record resolves its old ids through `legacy.source_id` first.
 
+## Retire lines
+
+A retire line is an event line in schema 3, like a correction or a review. Its fields are `schema`, `kind: "retirement"`, `id` (`<target>.x<n>`, for example `d8.x1`), `retires` (the target id), `reason` (required, non-empty), `author`, `session`, `branch` and `ts`. A line written by `docket resolve` also carries `question` and `kept`. On read, the first retire line for a target wins and a later one is ignored. Docket 0.25.0 and later skip the line with a warning, show the target as current and report the line as a fault in `docket check`; `docket update` fixes both.
+
 ## Upgrading a project
 
 1. Upgrade docket and the plugin. The session hook then shows the migrate instruction instead of a briefing.

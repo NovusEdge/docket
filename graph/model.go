@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"unicode"
@@ -58,6 +59,9 @@ type Entry struct {
 	Branch        string     `json:"branch"`
 	Session       string     `json:"session"`
 	Pinned        bool       `json:"pinned"`
+	// Built is a pointer because the payload omits it on built decisions.
+	Built         *bool  `json:"built"`
+	RetiredReason string `json:"retired_reason"`
 }
 
 type Evidence struct {
@@ -410,12 +414,12 @@ func (m model) detailText(id string) string {
 	fmt.Fprintf(&b, "%s  %s", m.paint(idStyle, sanitize(e.ID)), m.paint(kindStyle, sanitize(kindLabel(kind))))
 	if effective != "" {
 		styleState := effective
-		if condition := decisionCondition(e); condition == "blocked" {
-			styleState = condition
+		if isBlocked(e) {
+			styleState = "blocked"
 		}
 		fmt.Fprintf(&b, "  %s", m.paint(m.stateStyle(styleState), sanitize(stateLabel(effective))))
-		if decisionCondition(e) == "blocked" {
-			fmt.Fprintf(&b, "  %s", m.paint(m.stateStyle("blocked"), "blocked"))
+		for _, condition := range warningConditions(e) {
+			fmt.Fprintf(&b, "  %s", m.paint(m.stateStyle(condition), condition))
 		}
 	}
 
@@ -880,9 +884,8 @@ func (m model) View() tea.View {
 		label := prefix + mark + " " + idCell
 		if e.Kind != "" || overviewState(e) != "" {
 			displayState := overviewState(e)
-			condition := decisionCondition(e)
 			styleState := displayState
-			if condition == "blocked" {
+			if isBlocked(e) {
 				styleState = "blocked"
 			}
 			state := sanitize(stateLabel(displayState))
@@ -901,12 +904,12 @@ func (m model) View() tea.View {
 				}
 				label += "  " + state
 			}
-			if condition == "blocked" {
-				blocked := "blocked"
+			for _, condition := range warningConditions(e) {
+				tag := condition
 				if !selectedRow {
-					blocked = m.paint(m.stateStyle("blocked"), blocked)
+					tag = m.paint(m.stateStyle(condition), tag)
 				}
-				label += "  " + blocked
+				label += "  " + tag
 			}
 		}
 		if e.Question != "" {
@@ -1026,7 +1029,7 @@ func (m model) stateStyle(state string) lipgloss.Style {
 		return lipgloss.NewStyle().Foreground(lipgloss.Color("#D7A86E"))
 	case "blocked":
 		return lipgloss.NewStyle().Foreground(lipgloss.Color("#D97858"))
-	case "ruled-out", "ruled_out", "rejected", "disputed", "revoked", "retired":
+	case "ruled-out", "ruled_out", "rejected", "disputed", "conflicted", "revoked", "retired":
 		return lipgloss.NewStyle().Foreground(lipgloss.Color("#B56B6B"))
 	default:
 		return lipgloss.NewStyle().Foreground(lipgloss.Color("#9AA5B1"))
@@ -1082,14 +1085,30 @@ func overviewState(entry Entry) string {
 	return entry.RecordedState
 }
 
-func decisionCondition(entry Entry) string {
+// decisionConditions are the tags an adopted decision wears. An unbuilt
+// decision can also be blocked, so the two are independent.
+func decisionConditions(entry Entry) []string {
 	if !strings.EqualFold(entry.Kind, "decision") || !strings.EqualFold(overviewState(entry), "adopted") {
-		return ""
+		return nil
+	}
+	var tags []string
+	if entry.Built != nil && !*entry.Built {
+		tags = append(tags, "not built")
 	}
 	if entry.Applicable {
-		return "applicable"
+		return append(tags, "applicable")
 	}
-	return "blocked"
+	return append(tags, "blocked")
+}
+
+// warningConditions are the conditions the tree and detail views tag; an
+// applicable decision carries no tag there.
+func warningConditions(entry Entry) []string {
+	return slices.DeleteFunc(decisionConditions(entry), func(c string) bool { return c == "applicable" })
+}
+
+func isBlocked(entry Entry) bool {
+	return slices.Contains(decisionConditions(entry), "blocked")
 }
 
 func kindLabel(kind string) string {

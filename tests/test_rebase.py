@@ -8,7 +8,7 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
-from docket import corrections, migrate, reviews
+from docket import corrections, ledger, migrate, retirements, reviews
 from docket.cli import main
 from docket.ledger import make_record, read
 from docket.rebase import (
@@ -652,6 +652,77 @@ class RebaseAcrossMigrationTests(unittest.TestCase):
         self.assertIn("docket migrate", err)
         self.assertNotIn("docket: docket:", err)
         self.assertEqual(self.ledger.read_bytes(), before)
+
+
+def retire(ident, target, reason="Redundant with the code.", **extra):
+    line = retirements.make(target, reason, **extra)
+    line["id"] = ident
+    return line
+
+
+def review(ident, target, grounds, note=""):
+    return {
+        "schema": ledger.SCHEMA,
+        "kind": "review",
+        "id": ident,
+        "reviews": target,
+        "grounds": grounds,
+        "note": note,
+        "ts": "2026-10-02T00:00:00+00:00",
+        "author": "test",
+        "session": "",
+        "branch": "",
+    }
+
+
+class RetirementRebaseTests(unittest.TestCase):
+    def test_an_incoming_retire_line_takes_its_targets_new_id(self):
+        base = [claim("c1", "Shared")]
+        ours = [*base, claim("c2", "Ours.")]
+        theirs = [*base, claim("c2", "Theirs."), retire("c2.x1", "c2", reason="Unlike c2.")]
+        tail, moved = merge(base, ours, theirs)
+        self.assertEqual(moved, {"c2": "c3", "c2.x1": "c3.x1"})
+        self.assertEqual(tail[-1]["retires"], "c3")
+        self.assertEqual(tail[-1]["reason"], "Unlike c3.")
+
+    def test_a_review_pinning_a_renumbered_retire_line_follows_it(self):
+        base = [claim("c1", "Shared"), claim("c2", "Second", supports=[["c1"]])]
+        ours = [*base, claim("c3", "Ours.")]
+        theirs = [
+            *base,
+            claim("c3", "Theirs."),
+            retire("c3.x1", "c3"),
+            claim("c4", "Cites it", supports=[["c3"]]),
+            review("c4.r1", "c4", {"c3": "c3.x1"}),
+        ]
+        tail, moved = merge(base, ours, theirs)
+        self.assertEqual(tail[-1]["grounds"], {moved["c3"]: moved["c3.x1"]})
+        self.assertEqual(moved["c3.x1"], "c4.x1")
+        ledger.validate_entries([*ours, *tail])
+
+    def test_retire_on_one_side_and_supersede_on_the_other_merges(self):
+        base = [claim("c1", "One"), claim("c2", "Two")]
+        ours = [*base, retire("c2.x1", "c2")]
+        theirs = [*base, claim("c3", "Three", supersedes=["c2"], supersede_reason="restate")]
+        tail, _ = merge(base, ours, theirs)
+        merged = {e["id"]: e for e in ledger.project([*ours, *tail])}
+        self.assertEqual(merged["c2"]["retired_by"], "c3")
+
+    def test_two_retire_lines_for_one_target_merge_and_the_first_wins(self):
+        base = [claim("c1", "One")]
+        ours = [*base, retire("c1.x1", "c1", reason="Ours.")]
+        theirs = [*base, retire("c1.x1", "c1", reason="Theirs.")]
+        tail, _ = merge(base, ours, theirs)
+        self.assertEqual(tail[0]["id"], "c1.x2")
+        merged = {e["id"]: e for e in ledger.project([*ours, *tail])}
+        self.assertEqual(merged["c1"]["retired_reason"], "Ours.")
+
+    def test_renumber_per_kind_keeps_the_x_suffix(self):
+        out, _, _ = renumber_per_kind(
+            [claim("c5", "Five"), retire("c5.x1", "c5"), review("c5.r1", "c5", {"c5": "c5.x1"})]
+        )
+        self.assertEqual([r["id"] for r in out], ["c1", "c1.x1", "c1.r1"])
+        self.assertEqual(out[2]["grounds"], {"c1": "c1.x1"})
 
 
 if __name__ == "__main__":

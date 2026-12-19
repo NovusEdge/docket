@@ -1,3 +1,5 @@
+import contextlib
+import io
 import json
 import sys
 import tempfile
@@ -7,6 +9,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 import docket.ledger as ledger
+from docket import corrections
 
 
 class LedgerTests(unittest.TestCase):
@@ -406,6 +409,27 @@ class ReasoningTests(unittest.TestCase):
                 with self.assertRaisesRegex(ledger.LedgerError, "an option the choice beat"):
                     self.decision(alternatives=alternatives)
 
+    def test_one_alternative_echoing_the_choice_is_refused(self):
+        with self.assertRaisesRegex(ledger.LedgerError, "alternatives must name an option"):
+            ledger.make_record(
+                "decision",
+                "Docket keeps one ledger file.",
+                choice="One file.",
+                alternatives=["One file.", "A SQLite database: git cannot merge it."],
+                author="test",
+            )
+
+    def test_migrated_records_with_echoed_alternatives_still_read(self):
+        record = ledger.make_record(
+            "decision",
+            "Docket keeps one ledger file.",
+            choice="One file.",
+            author="test",
+            record_id="d1",
+        )
+        record["alternatives"] = ["One file."]
+        self.assertEqual(ledger.validate_entries([record])[0]["id"], "d1")
+
     def test_a_real_alternative_is_kept_and_the_choice_is_not_added(self):
         record = self.decision(alternatives=["SQLite"])
         self.assertEqual(record["alternatives"], ["SQLite"])
@@ -526,3 +550,121 @@ class ScopeSplitTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NewerCorrectionTests(unittest.TestCase):
+    def write(self, lines):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        path = Path(directory.name) / "ledger.jsonl"
+        path.write_text("".join(json.dumps(line) + "\n" for line in lines), encoding="utf-8")
+        return path
+
+    def decision(self):
+        return ledger.make_record(
+            "decision", "Docket keeps one file.", choice="One file.", author="t", record_id="d1"
+        )
+
+    def correction(self, fields):
+        line = corrections.make("d1", fields, reason="later docket")
+        line["id"] = "d1.1"
+        return line
+
+    def test_an_uncorrectable_field_is_stripped_and_the_rest_applies(self):
+        path = self.write([self.decision(), self.correction({"built": True, "rationale": "Why."})])
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            entries = ledger.read(path)
+        self.assertEqual(entries[-1]["fields"], {"rationale": "Why."})
+        self.assertIn("newer docket", err.getvalue())
+
+    def test_a_correction_left_empty_is_skipped(self):
+        path = self.write([self.decision(), self.correction({"built": True})])
+        with contextlib.redirect_stderr(io.StringIO()):
+            entries = ledger.read(path)
+        self.assertEqual([e["id"] for e in entries], ["d1"])
+
+    def test_strict_read_refuses_it(self):
+        path = self.write([self.decision(), self.correction({"built": True})])
+        with self.assertRaisesRegex(ledger.LedgerError, "newer docket"):
+            ledger.read(path, strict=True)
+
+    def test_a_decision_only_field_on_a_claim_still_fails(self):
+        claim = ledger.make_record("claim", "Docket reads fast.", author="t", record_id="c1")
+        line = corrections.make("c1", {"decided_by": "user"}, reason="")
+        line["id"] = "c1.1"
+        with self.assertRaisesRegex(ledger.LedgerError, "decision-only"):
+            ledger.read(self.write([claim, line]))
+
+
+class BuiltTests(unittest.TestCase):
+    def decision(self, ident="d1", **kwargs):
+        return ledger.make_record(
+            "decision",
+            "Docket subsumes dominated sets.",
+            choice="Subsume.",
+            author="t",
+            record_id=ident,
+            **kwargs,
+        )
+
+    def test_unbuilt_is_written_only_when_false(self):
+        self.assertNotIn("built", self.decision())
+        self.assertIs(self.decision(built=False)["built"], False)
+
+    def test_a_non_boolean_is_refused(self):
+        record = self.decision()
+        record["built"] = "no"
+        with self.assertRaisesRegex(ledger.LedgerError, "built must be false"):
+            ledger.validate_entries([record])
+
+    def test_true_is_refused_on_the_line(self):
+        record = self.decision()
+        record["built"] = True
+        with self.assertRaisesRegex(ledger.LedgerError, "built must be false"):
+            ledger.validate_entries([record])
+
+    def test_built_is_decision_only(self):
+        with self.assertRaisesRegex(ledger.LedgerError, "decision-only"):
+            ledger.make_record("claim", "Docket reads fast.", author="t", built=False)
+
+    def test_projection_adds_no_default(self):
+        projected = ledger.project([self.decision()])
+        self.assertNotIn("built", projected[0])
+
+    def test_an_unbuilt_adopted_decision_still_answers(self):
+        question = ledger.make_record(
+            "question", "How are labels bounded?", author="t", record_id="q1"
+        )
+        answer = self.decision(built=False, answers=["q1"])
+        projected = {e["id"]: e for e in ledger.project([question, answer])}
+        self.assertEqual(projected["q1"]["state"], "resolved")
+        self.assertTrue(projected["d1"]["applicable"])
+
+    def test_superseding_an_unbuilt_decision_must_say_built_or_not(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "ledger.jsonl"
+            first = self.decision(built=False)
+            first["id"] = ""
+            ledger.append(path, first)
+            successor = ledger.make_record(
+                "decision",
+                "Docket subsumes dominated sets eagerly.",
+                choice="Subsume now.",
+                author="t",
+                supersedes=["d1"],
+                supersede_reason="restate",
+            )
+            successor["id"] = ""
+            with self.assertRaisesRegex(ledger.LedgerError, "--built or --not-built"):
+                ledger.append(path, successor)
+            successor["built_stated"] = True
+            ledger.append(path, successor)
+
+    def test_the_marker_never_reaches_disk_even_pre_numbered_or_dry(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "ledger.jsonl"
+            numbered = self.decision("d1")
+            numbered["built_stated"] = True
+            self.assertNotIn("built_stated", ledger.append_many(path, [numbered], dry_run=True)[0])
+            ledger.append_many(path, [numbered])
+            self.assertNotIn("built_stated", path.read_text())
