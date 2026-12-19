@@ -7,7 +7,7 @@ import type { DocketRecord, LedgerIndex } from '@/lib/model'
 import type { ThemeChoice } from '@/lib/theme'
 import { exportGraph } from './export'
 import { HoverContext, HoverStore, litBy } from './hover'
-import { CARD, HOPS_ALL, HOPS_LEDGER, hoodKey, layoutBounds, linkId, linkPath, neighbourhood, wholeLedger, type LayoutName, type Route } from './layout'
+import { CARD, DEFAULT_FORCES, HOPS_ALL, HOPS_LEDGER, hoodKey, layoutBounds, linkId, linkPath, neighbourhood, wholeLedger, type Forces, type LayoutName, type Route } from './layout'
 import { LinkEdgeView, type LinkEdge } from './link-edge'
 import { FullDetail, RecordCardView, type RecordCard } from './record-card'
 import { useLayout } from './use-layout'
@@ -40,6 +40,7 @@ export interface GraphCanvasProps {
   root: string
   hops: number
   layout: LayoutName
+  forces: Forces
   route: Route
   fresh: Set<string>
   drawerOpen: boolean
@@ -51,7 +52,7 @@ export interface GraphCanvasProps {
   matches: Set<string> | null
 }
 
-export function GraphCanvas({ ix, rows, root, hops, layout, route, fresh, drawerOpen, colorMode, exportRef, onSelect, onShowUnlinked, matches }: GraphCanvasProps) {
+export function GraphCanvas({ ix, rows, root, hops, layout, forces, route, fresh, drawerOpen, colorMode, exportRef, onSelect, onShowUnlinked, matches }: GraphCanvasProps) {
   const flow = useReactFlow()
   const box = useRef<HTMLDivElement>(null)
   const [exporting, setExporting] = useState(false)
@@ -66,7 +67,7 @@ export function GraphCanvas({ ix, rows, root, hops, layout, route, fresh, drawer
   // its records and links stay the same, so the worker is not asked to lay it out again.
   const key = hoodKey(computed)
   const hood = useMemo(() => computed, [key])
-  const placed = useLayout(hood, layout)
+  const placed = useLayout(hood, layout, layout === 'organic' ? forces : DEFAULT_FORCES)
 
   const nodes = useMemo<(RecordCard | RingNode)[]>(() => {
     if (!placed) return []

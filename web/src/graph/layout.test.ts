@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { buildIndex, type DocketRecord } from '@/lib/model'
-import { CARD, exitPoint, HOPS_ALL, hoodKey, layoutBounds, linkPath, neighbourhood, placeCards, spread, wholeLedger, type Hood, type Laid } from './layout'
+import { CARD, DEFAULT_FORCES, exitPoint, HOPS_ALL, hoodKey, layoutBounds, linkPath, neighbourhood, placeCards, spread, wholeLedger, type Forces, type Hood, type Laid } from './layout'
 
 const rec = (id: string, extra: Partial<DocketRecord> = {}): DocketRecord => ({
   id, kind: id.startsWith('c') ? 'claim' : id.startsWith('q') ? 'question' : 'decision', state: 'adopted', text: id, ts: '2026-12-01T00:00:00Z', ...extra,
@@ -120,6 +120,27 @@ describe('organic', () => {
     const laid = placeCards(wide(), 'organic')
     expect(laid.centers.get('d0')).toEqual({ x: 0, y: 0 })
     expect(overlaps(laid)).toBe(0)
+  })
+
+  test('leaves a clear gap between every two cards', () => {
+    const cs = [...placeCards(wide(), 'organic').centers.values()]
+    let tightest = Infinity
+    for (let i = 0; i < cs.length; i++) for (let j = i + 1; j < cs.length; j++) {
+      const gx = Math.abs(cs[i].x - cs[j].x) - CARD.w, gy = Math.abs(cs[i].y - cs[j].y) - CARD.h
+      tightest = Math.min(tightest, Math.max(gx, gy))
+    }
+    expect(tightest).toBeGreaterThanOrEqual(60)
+  })
+
+  test('more spacing spreads the cards wider and more gravity pulls them in', () => {
+    const area = (forces: Forces) => {
+      const b = layoutBounds(placeCards(wide(), 'organic', forces))
+      return b.width * b.height
+    }
+    const base = area(DEFAULT_FORCES)
+    expect(area({ ...DEFAULT_FORCES, spacing: 3 })).toBeGreaterThan(base * 1.5)
+    expect(area({ ...DEFAULT_FORCES, gravity: 3 })).toBeLessThan(base)
+    expect(overlaps(placeCards(wide(), 'organic', { spacing: -3, gravity: 3 }))).toBe(0)
   })
 
   test('gives the same answer every time', () => {

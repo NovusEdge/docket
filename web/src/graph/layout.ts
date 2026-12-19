@@ -10,6 +10,14 @@ export type Pt = { x: number; y: number }
 export type LayoutName = 'rings' | 'organic'
 export type Route = 'curved' | 'straight'
 
+/**
+ * Organic's two settings, each a step from -3 to 3. Every step doubles or halves its force: spacing
+ * scales repulsion (so distances by about √2 a step), gravity the pull toward the centre.
+ */
+export interface Forces { spacing: number; gravity: number }
+export const DEFAULT_FORCES: Forces = { spacing: 0, gravity: 0 }
+export const FORCE_STEP_MAX = 3
+
 export interface Hood {
   root: string
   hops: number
@@ -149,64 +157,102 @@ function ringLayout(h: Hood): Laid {
   return { centers, rings }
 }
 
-const STEPS = 300
-const SPRING = 320
+const STEPS = 500
+const KR = 2500
+// Gephi's "stronger gravity": the pull grows with distance from the centre, so a cluster's area grows
+// with its total degree. A constant pull let 1/d repulsion summed over a hundred cards stretch chains
+// for thousands of pixels.
+const KG = 0.2
+// Cards count as this much larger on each axis, so the hard push keeps a clear gap around each one.
+const PAD = 80
+const HARD = 200
 
-// Relaxes the ring positions with springs on links, repulsion between cards, a hard shove when two
-// cards' rectangles come close, and a soft pull back toward each hop's ring, so branches fan outward.
-// It starts from the rings and uses no randomness, so the same input always gives the same picture.
-// ponytail: O(n²) repulsion per step, fine to a few hundred cards; a quadtree if hops ever draw thousands.
-function organicLayout(h: Hood): Laid {
-  const { centers, rings } = ringLayout(h)
+// Gephi's ForceAtlas2 forces (Jacomy et al. 2014): every pair repels with KR·(deg+1)(deg+1)/d, links
+// pull linearly with distance, and gravity holds the cluster together. Repulsion falls off
+// as 1/d rather than 1/d², and grows with degree, so hubs push their neighbourhoods apart instead of
+// packing them into one ball. d is the gap between padded card borders, as in Gephi's "prevent
+// overlap"; padded cards that touch get a fixed hard push. It starts from the rings and uses no
+// randomness, so the same input always gives the same picture. The root is moved back to the origin.
+// ponytail: O(n²) repulsion per step, fine to a few hundred cards; Barnes-Hut if hops ever draw thousands.
+function organicLayout(h: Hood, forces: Forces): Laid {
+  const kr = KR * 2 ** forces.spacing
+  const kg = KG * 2 ** forces.gravity
+  const { centers } = ringLayout(h)
   const n = h.ids.length
   const index = new Map(h.ids.map((id, i) => [id, i]))
   const x = Float64Array.from(h.ids, id => centers.get(id)!.x)
   const y = Float64Array.from(h.ids, id => centers.get(id)!.y)
-  const want = h.ids.map(id => rings[h.dist.get(id)! - 1] ?? 0)
   const links = h.links.map(l => [index.get(l.from)!, index.get(l.to)!] as const)
+  const mass = new Float64Array(n).fill(1)
+  for (const [a, b] of links) { mass[a]++; mass[b]++ }
   const mx = new Float64Array(n)
   const my = new Float64Array(n)
+  const gap = (dx: number, dy: number) => Math.max(Math.abs(dx) - CARD.w - PAD, Math.abs(dy) - CARD.h - PAD)
   for (let s = 0; s < STEPS; s++) {
     mx.fill(0)
     my.fill(0)
     for (const [a, b] of links) {
-      const dx = x[b] - x[a], dy = y[b] - y[a], d = Math.hypot(dx, dy) || 1
-      const f = (d - SPRING) * 0.04
-      mx[a] += (dx / d) * f; my[a] += (dy / d) * f
-      mx[b] -= (dx / d) * f; my[b] -= (dy / d) * f
+      const dx = x[b] - x[a], dy = y[b] - y[a], d = Math.sqrt(dx * dx + dy * dy) || 1
+      const f = Math.max(gap(dx, dy), 0) / d
+      mx[a] += dx * f; my[a] += dy * f
+      mx[b] -= dx * f; my[b] -= dy * f
     }
     // Math.sqrt, not Math.hypot: hypot is several times slower in V8 and this loop runs n² times a step.
     for (let i = 0; i < n; i++) {
-      const xi = x[i], yi = y[i]
+      const xi = x[i], yi = y[i], mi = mass[i]
       let fxi = 0, fyi = 0
       for (let j = i + 1; j < n; j++) {
-        const dx = x[j] - xi, dy = y[j] - yi, d2 = dx * dx + dy * dy, d = Math.sqrt(d2) || 1
-        let f = d2 > 0 ? Math.min(80_000 / d2, 30) : 30
-        if (Math.abs(dx) < CARD.w + 30 && Math.abs(dy) < CARD.h + 30) f += 25
-        const px = (dx / d) * f, py = (dy / d) * f
-        fxi -= px; fyi -= py
-        mx[j] += px; my[j] += py
+        const dx = x[j] - xi, dy = y[j] - yi, d = Math.sqrt(dx * dx + dy * dy) || 1
+        const g = gap(dx, dy)
+        const f = (g > 1 ? (kr * mi * mass[j]) / g : HARD * mi * mass[j]) / d
+        fxi -= dx * f; fyi -= dy * f
+        mx[j] += dx * f; my[j] += dy * f
       }
       mx[i] += fxi; my[i] += fyi
     }
-    const cap = 40 * (1 - s / STEPS)
-    // Index 0 is the root, which stays at the origin.
-    for (let i = 1; i < n; i++) {
-      const d = Math.hypot(x[i], y[i]) || 1
-      mx[i] += (x[i] / d) * (want[i] - d) * 0.03
-      my[i] += (y[i] / d) * (want[i] - d) * 0.03
-      const len = Math.hypot(mx[i], my[i]) || 1
-      const k = len > cap ? cap / len : 1
+    const cap = 60 * (1 - s / STEPS) + 1
+    for (let i = 0; i < n; i++) {
+      mx[i] -= x[i] * kg * mass[i]
+      my[i] -= y[i] * kg * mass[i]
+      const len = Math.sqrt(mx[i] * mx[i] + my[i] * my[i]) || 1
+      const k = Math.min(0.1, cap / len)
       x[i] += mx[i] * k
       y[i] += my[i] * k
     }
   }
-  return { centers: new Map(h.ids.map((id, i) => [id, { x: x[i], y: y[i] }])), rings }
+  separate(x, y)
+  return { centers: new Map(h.ids.map((id, i) => [id, { x: x[i] - x[0], y: y[i] - y[0] }])), rings: [] }
 }
 
-export function placeCards(h: Hood, layout: LayoutName): Laid {
-  if (h.parts) return packClusters(h.parts, layout)
-  return layout === 'rings' ? ringLayout(h) : organicLayout(h)
+const MIN_GAP = 24
+
+// Strong gravity with little spacing can beat the hard push and leave cards on top of each other.
+// Moves each overlapping pair apart along the axis where they overlap least, until none overlap.
+function separate(x: Float64Array, y: Float64Array) {
+  const n = x.length
+  for (let pass = 0; pass < 100; pass++) {
+    let moved = false
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+      const dx = x[j] - x[i], dy = y[j] - y[i]
+      const ox = CARD.w + MIN_GAP - Math.abs(dx), oy = CARD.h + MIN_GAP - Math.abs(dy)
+      if (ox <= 0 || oy <= 0) continue
+      moved = true
+      // Cards at the same point have no direction between them, so the later one goes right or down.
+      if (ox / CARD.w < oy / CARD.h) {
+        const s = (dx >= 0 ? 1 : -1) * (ox / 2 + 0.5)
+        x[i] -= s; x[j] += s
+      } else {
+        const s = (dy >= 0 ? 1 : -1) * (oy / 2 + 0.5)
+        y[i] -= s; y[j] += s
+      }
+    }
+    if (!moved) return
+  }
+}
+
+export function placeCards(h: Hood, layout: LayoutName, forces: Forces = DEFAULT_FORCES): Laid {
+  if (h.parts) return packClusters(h.parts, layout, forces)
+  return layout === 'rings' ? ringLayout(h) : organicLayout(h, forces)
 }
 
 const CLUSTER_GAP = 120
@@ -214,8 +260,8 @@ const CLUSTER_GAP = 120
 // Lays out each cluster on its own and shelf-packs the others in rows under the root's cluster,
 // largest first. Only the root cluster's rings are drawn; the others' would cross each other.
 // ponytail: plain shelf packing wastes space beside tall clusters; a skyline packer if ledgers grow wide.
-function packClusters(parts: Hood[], layout: LayoutName): Laid {
-  const [main, ...rest] = parts.map(p => placeCards(p, layout))
+function packClusters(parts: Hood[], layout: LayoutName, forces: Forces): Laid {
+  const [main, ...rest] = parts.map(p => placeCards(p, layout, forces))
   const centers = new Map(main.centers)
   const top = layoutBounds(main)
   const boxes = rest

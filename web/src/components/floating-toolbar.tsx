@@ -8,7 +8,7 @@ import { Slider } from '@/components/ui/slider'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { fitOptions } from '@/graph/graph-canvas'
-import { HOPS_ALL, HOPS_LEDGER } from '@/graph/layout'
+import { FORCE_STEP_MAX, HOPS_ALL, HOPS_LEDGER } from '@/graph/layout'
 import type { PaletteCommand } from '@/lib/commands'
 import type { DocketRecord, Kind } from '@/lib/model'
 import type { ThemeChoice } from '@/lib/theme'
@@ -106,6 +106,23 @@ function Choice<T extends string>({ label, value, options, onChange }: { label: 
   )
 }
 
+const stepText = (v: number) => (v > 0 ? `+${v}` : String(v))
+
+function ForceStep({ label, value, onChange }: { label: string; value: number; onChange(v: number): void }) {
+  return (
+    <div className="grid gap-1.5">
+      <span className="text-xs text-ink-3">{label}</span>
+      <div className="flex items-center gap-2">
+        <Slider
+          className="flex-1" min={-FORCE_STEP_MAX} max={FORCE_STEP_MAX} step={1} value={[value]} onValueChange={([v]) => onChange(v)}
+          thumbLabel={label} thumbValueText={stepText(value)}
+        />
+        <span className="w-[3ch] text-right font-mono text-xs font-semibold text-ink-2">{stepText(value)}</span>
+      </div>
+    </div>
+  )
+}
+
 function SettingsMenu({ state, patch, theme, onTheme }: Pick<ToolbarProps, 'state' | 'patch' | 'theme' | 'onTheme'>) {
   return (
     <Popover>
@@ -116,6 +133,12 @@ function SettingsMenu({ state, patch, theme, onTheme }: Pick<ToolbarProps, 'stat
       </Tip>
       <PopoverContent align="end" className="grid w-64 gap-3 p-3">
         <Choice label="Graph layout" value={state.layout} onChange={layout => patch({ layout })} options={[['rings', 'Rings by hop'], ['organic', 'Organic']]} />
+        {state.layout === 'organic' && (
+          <>
+            <ForceStep label="Spacing" value={state.spacing} onChange={spacing => patch({ spacing })} />
+            <ForceStep label="Gravity" value={state.gravity} onChange={gravity => patch({ gravity })} />
+          </>
+        )}
         <Choice label="Links" value={state.links} onChange={links => patch({ links })} options={[['curved', 'Curved'], ['straight', 'Straight']]} />
         <Choice label="Theme" value={theme} onChange={onTheme} options={[['light', 'Light'], ['dark', 'Dark'], ['system', 'System']]} />
       </PopoverContent>

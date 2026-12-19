@@ -178,7 +178,7 @@ export default function App() {
             : state.view === 'graph' ? (
               root ? (
                 <GraphCanvas
-                  ix={ix} rows={rows} root={root} hops={state.hops} layout={state.layout} route={state.links} fresh={fresh}
+                  ix={ix} rows={rows} root={root} hops={state.hops} layout={state.layout} forces={{ spacing: state.spacing, gravity: state.gravity }} route={state.links} fresh={fresh}
                   drawerOpen={drawerOpen && !!drawerId} colorMode={theme} exportRef={exportRef} onSelect={select}
                   matches={graphMatches} onShowUnlinked={() => patch({ view: 'timeline', selected: null })}
                 />

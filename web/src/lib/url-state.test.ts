@@ -10,8 +10,13 @@ test('the default state writes an empty query and opens the graph', () => {
 })
 
 test('a state round-trips through the query string', () => {
-  const s: ViewState = { view: 'timeline', selected: 'd9', hops: 4, layout: 'organic', links: 'straight', hidden: new Set(['claim']), attn: true }
+  const s: ViewState = { view: 'timeline', selected: 'd9', hops: 4, layout: 'organic', links: 'straight', spacing: 2, gravity: -1, hidden: new Set(['claim']), attn: true }
   expect(parseState(writeState(s))).toEqual(s)
+})
+
+test('spacing and gravity outside -3 to 3 fall back to 0', () => {
+  for (const v of ['4', '-4', '1.5', 'x', '']) expect(parseState(`?spacing=${v}&gravity=${v}`)).toMatchObject({ spacing: 0, gravity: 0 })
+  expect(parseState('?spacing=-3&gravity=3')).toMatchObject({ spacing: -3, gravity: 3 })
 })
 
 test('showing everything writes hide=none', () => {
