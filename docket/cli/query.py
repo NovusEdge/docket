@@ -78,6 +78,34 @@ def fields_arg(value: str) -> list[str]:
     return names
 
 
+def _print_counts(entries: list[dict], names: list[str], as_json: bool) -> int:
+    if len(names) != 1:
+        print(f"docket: --count-by takes one field, got {len(names)}", file=sys.stderr)
+        return 2
+    counts: dict[str, int] = {}
+    for e in entries:
+        value = e.get(names[0])
+        items = value if isinstance(value, list) else [value]
+        # A set, so a list that repeats an item still counts the record once.
+        keys = {
+            "(none)"
+            if item in (None, "", [])
+            else item
+            if isinstance(item, str)
+            else json.dumps(item)
+            for item in items
+        } or {"(none)"}
+        for key in keys:
+            counts[key] = counts.get(key, 0) + 1
+    ordered = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
+    if as_json:
+        print(json.dumps(dict(ordered), ensure_ascii=False, indent=2))
+    else:
+        for key, n in ordered:
+            print(f"{key}\t{n}")
+    return 0
+
+
 def cmd_list(args: argparse.Namespace) -> int:
     if args.fields and not args.json:
         print("docket: --fields needs --json", file=sys.stderr)
@@ -93,6 +121,11 @@ def cmd_list(args: argparse.Namespace) -> int:
     if args.find:
         entries = [e for e in entries if _match(e, args.find)]
     entries = [e for e in entries if query.matches(e)]
+    if args.count:
+        print(json.dumps({"count": len(entries)}) if args.json else len(entries))
+        return 0
+    if args.count_by:
+        return _print_counts(entries, args.count_by, args.json)
     if not entries:
         if getattr(args, "json", False):
             print("[]")

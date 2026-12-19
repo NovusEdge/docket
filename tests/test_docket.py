@@ -1861,5 +1861,71 @@ class ShowManyTests(unittest.TestCase):
         )
 
 
+class ListCountTests(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.root = Path(self._tmp.name)
+        run(
+            self.root,
+            "claim",
+            "The first premise holds",
+            "--state",
+            "accepted",
+            "--scope",
+            "src/,docs/",
+        )
+        run(
+            self.root, "claim", "The second premise holds", "--state", "accepted", "--scope", "src/"
+        )
+        run(self.root, "question", "Is the third premise open?")
+        run(
+            self.root, "decision", "Pick one of three", "--choice", "A", "--depends-on", "c1",
+            "--scope", "src/", "--cost", "none",
+        )  # fmt: skip
+
+    def test_count_prints_one_integer(self):
+        result = run(self.root, "list", "--count")
+        self.assertEqual(result.stdout, "4\n")
+
+    def test_count_follows_the_filters(self):
+        result = run(self.root, "list", "--kind", "decision", "--count")
+        self.assertEqual(result.stdout, "1\n")
+
+    def test_count_json(self):
+        result = run(self.root, "list", "--count", "--json")
+        self.assertEqual(json.loads(result.stdout), {"count": 4})
+
+    def test_zero_matches_prints_zero(self):
+        result = run(self.root, "list", "--find", "nosuchtext", "--count")
+        self.assertEqual((result.returncode, result.stdout), (0, "0\n"))
+
+    def test_count_by_state_sorts_by_count_then_value(self):
+        result = run(self.root, "list", "--count-by", "state")
+        self.assertEqual(result.stdout, "accepted\t2\nadopted\t1\nopen\t1\n")
+
+    def test_count_by_list_field_counts_each_item_and_none(self):
+        result = run(self.root, "list", "--count-by", "scope", "--json")
+        counts = json.loads(result.stdout)
+        self.assertEqual(counts, {"src/": 3, "(none)": 1, "docs/": 1})
+        self.assertEqual(list(counts), ["src/", "(none)", "docs/"])
+
+    def test_count_by_unknown_field_exits_2(self):
+        result = run(self.root, "list", "--count-by", "nosuch")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("unknown field 'nosuch'", result.stderr)
+
+    def test_count_by_takes_exactly_one_field(self):
+        result = run(self.root, "list", "--count-by", "state,kind")
+        self.assertEqual(result.returncode, 2)
+
+    def test_count_excludes_oneline_and_count_by(self):
+        for flags in (("--oneline",), ("--count-by", "state")):
+            result = run(self.root, "list", "--count", *flags)
+            self.assertEqual(result.returncode, 2, flags)
+        result = run(self.root, "list", "--count-by", "state", "--oneline")
+        self.assertEqual(result.returncode, 2)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -213,7 +213,15 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="include entries a later decision retired",
     )
-    ls.add_argument("--oneline", action="store_true", help="one line per entry, no answer")
+    shape = ls.add_mutually_exclusive_group()
+    shape.add_argument("--oneline", action="store_true", help="one line per entry, no answer")
+    shape.add_argument("--count", action="store_true", help="print how many records match")
+    shape.add_argument(
+        "--count-by",
+        type=fields_arg,
+        metavar="FIELD",
+        help="print value<TAB>count per value of one field, most common first",
+    )
     ls.add_argument("--json", action="store_true", help="print projected records as JSON")
     ls.add_argument(
         "--fields",
