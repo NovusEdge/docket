@@ -14,15 +14,24 @@ export class HoverStore {
     return () => { this.listeners.delete(listener) }
   }
 
+  private matches: Set<string> | null = null
+
   set(hot: string | null, lit: Iterable<string>) {
     this.hot = hot
     this.lit = new Set(lit)
     this.listeners.forEach(l => l())
   }
 
+  /** Search matches light while no hover is active; null clears them. */
+  search(keys: Iterable<string> | null) {
+    this.matches = keys && new Set(keys)
+    this.listeners.forEach(l => l())
+  }
+
   mark(key: string): Mark {
-    if (!this.hot) return ''
-    return key === this.hot ? 'hot' : this.lit.has(key) ? 'lit' : 'dim'
+    if (this.hot) return key === this.hot ? 'hot' : this.lit.has(key) ? 'lit' : 'dim'
+    if (this.matches) return this.matches.has(key) ? 'lit' : 'dim'
+    return ''
   }
 }
 

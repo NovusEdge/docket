@@ -47,6 +47,10 @@ export default function App() {
   const needle = filter.trim().toLowerCase()
   const filtering = !!needle && state.view === 'timeline'
   const listed = useMemo(() => (filtering ? rows.filter(r => matchesFilter(r, needle)) : rows), [rows, needle, filtering])
+  const graphMatches = useMemo(
+    () => (needle && state.view === 'graph' ? new Set(rows.filter(r => matchesFilter(r, needle)).map(r => r.id)) : null),
+    [rows, needle, state.view],
+  )
   const scoped = useMemo(() => (data ? scopedRecords(data) : []), [data])
   const counts = useMemo(() => kindCounts(scoped), [scoped])
   const attention = useMemo(() => attentionCount(scoped), [scoped])
@@ -176,7 +180,7 @@ export default function App() {
                 <GraphCanvas
                   ix={ix} rows={rows} root={root} hops={state.hops} layout={state.layout} route={state.links} fresh={fresh}
                   drawerOpen={drawerOpen && !!drawerId} colorMode={theme} exportRef={exportRef} onSelect={select}
-                  onShowUnlinked={() => patch({ view: 'timeline', selected: null })}
+                  matches={graphMatches} onShowUnlinked={() => patch({ view: 'timeline', selected: null })}
                 />
               ) : empty(rows.length ? NO_LINKS : emptyList)
             )

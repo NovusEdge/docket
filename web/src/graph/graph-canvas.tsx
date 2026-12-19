@@ -47,13 +47,16 @@ export interface GraphCanvasProps {
   exportRef: RefObject<ExportFn | null>
   onSelect(id: string): void
   onShowUnlinked(): void
+  /** Ids matching the search box; they stay bright and the rest fade. Null when nothing is typed. */
+  matches: Set<string> | null
 }
 
-export function GraphCanvas({ ix, rows, root, hops, layout, route, fresh, drawerOpen, colorMode, exportRef, onSelect, onShowUnlinked }: GraphCanvasProps) {
+export function GraphCanvas({ ix, rows, root, hops, layout, route, fresh, drawerOpen, colorMode, exportRef, onSelect, onShowUnlinked, matches }: GraphCanvasProps) {
   const flow = useReactFlow()
   const box = useRef<HTMLDivElement>(null)
   const [exporting, setExporting] = useState(false)
   const hover = useMemo(() => new HoverStore(), [])
+  useEffect(() => hover.search(matches && [...matches].map(id => `n:${id}`)), [hover, matches])
   const visible = useMemo(() => new Set(rows.map(r => r.id)), [rows])
   const computed = useMemo(
     () => (hops === HOPS_LEDGER ? wholeLedger(ix, root, rows.map(r => r.id), id => visible.has(id)) : neighbourhood(ix, root, hops, id => visible.has(id))),

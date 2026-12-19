@@ -33,3 +33,23 @@ test('subscribers hear each change until they unsubscribe', () => {
   s.set(null, [])
   expect(heard).toHaveBeenCalledTimes(1)
 })
+
+test('a search lights its matches and dims the rest until it clears', () => {
+  const s = new HoverStore()
+  s.search(['n:d1'])
+  expect(s.mark('n:d1')).toBe('lit')
+  expect(s.mark('n:d2')).toBe('dim')
+  expect(s.mark('e:a')).toBe('dim')
+  s.search(null)
+  expect(s.mark('n:d2')).toBe('')
+})
+
+test('a hover takes over from a search and hands back when it ends', () => {
+  const s = new HoverStore()
+  s.search(['n:d1'])
+  s.set('n:d2', ['n:d2'])
+  expect(s.mark('n:d1')).toBe('dim')
+  expect(s.mark('n:d2')).toBe('hot')
+  s.set(null, [])
+  expect(s.mark('n:d1')).toBe('lit')
+})
