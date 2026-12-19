@@ -711,7 +711,7 @@ class ShowAtTests(unittest.TestCase):
                 "claim", "Replace the premise", state="accepted", supersedes=["c7"], record_id="c8"
             ),
         ]
-        args = argparse.Namespace(id="c7", at="d1", json=True)
+        args = argparse.Namespace(ids=["c7"], at="d1", json=True, fields=None)
         out = io.StringIO()
         with mock.patch("docket.cli.query.read", return_value=records):
             with contextlib.redirect_stdout(out):
@@ -1799,6 +1799,202 @@ class BatchEventLineTests(unittest.TestCase):
         )
         self.assertEqual(code, 1)
         self.assertIn("line 1: built must be true or false", err)
+
+
+class ShowManyTests(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.root = Path(self._tmp.name)
+        for text in ("The first premise holds", "The second premise holds"):
+            run(self.root, "claim", text, "--state", "accepted", "--scope", ".")
+
+    def test_two_ids_json_is_a_list_in_argument_order(self):
+        result = run(self.root, "show", "c2", "c1", "--json")
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual([e["id"] for e in json.loads(result.stdout)], ["c2", "c1"])
+
+    def test_one_id_json_is_still_a_bare_object(self):
+        result = run(self.root, "show", "c1", "--json")
+        self.assertIsInstance(json.loads(result.stdout), dict)
+
+    def test_fields_keep_only_the_named_keys(self):
+        result = run(self.root, "show", "c1", "c2", "--json", "--fields", "id,state")
+        self.assertEqual(
+            json.loads(result.stdout),
+            [{"id": "c1", "state": "accepted"}, {"id": "c2", "state": "accepted"}],
+        )
+
+    def test_fields_filter_a_single_object_too(self):
+        result = run(self.root, "show", "c1", "--json", "--fields", "id")
+        self.assertEqual(json.loads(result.stdout), {"id": "c1"})
+
+    def test_fields_without_json_exits_2(self):
+        result = run(self.root, "show", "c1", "--fields", "id")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("--fields needs --json", result.stderr)
+
+    def test_an_unknown_id_still_prints_the_known_ones(self):
+        result = run(self.root, "show", "c1", "c9", "c2")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("The first premise holds", result.stdout)
+        self.assertIn("The second premise holds", result.stdout)
+        self.assertIn("docket: no entry c9", result.stderr)
+
+    def test_json_array_holds_only_the_found_records(self):
+        result = run(self.root, "show", "c1", "c9", "--json")
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual([e["id"] for e in json.loads(result.stdout)], ["c1"])
+
+    def test_text_mode_separates_records_with_a_blank_line(self):
+        result = run(self.root, "show", "c1", "c2")
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(len(result.stdout.split("\n\nc2  ")), 2)
+
+    def test_a_correction_line_id_mixes_with_record_ids(self):
+        run(self.root, "correct", "c1", "--text", "The first premise holds, revised")
+        result = run(self.root, "show", "c1", "c1.1", "--json", "--fields", "id,kind")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            json.loads(result.stdout),
+            [{"id": "c1", "kind": "claim"}, {"id": "c1.1", "kind": "correction"}],
+        )
+
+
+class ListCountTests(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.root = Path(self._tmp.name)
+        run(
+            self.root,
+            "claim",
+            "The first premise holds",
+            "--state",
+            "accepted",
+            "--scope",
+            "src/,docs/",
+        )
+        run(
+            self.root, "claim", "The second premise holds", "--state", "accepted", "--scope", "src/"
+        )
+        run(self.root, "question", "Is the third premise open?")
+        run(
+            self.root, "decision", "Pick one of three", "--choice", "A", "--depends-on", "c1",
+            "--scope", "src/", "--cost", "none",
+        )  # fmt: skip
+
+    def test_count_prints_one_integer(self):
+        result = run(self.root, "list", "--count")
+        self.assertEqual(result.stdout, "4\n")
+
+    def test_count_follows_the_filters(self):
+        result = run(self.root, "list", "--kind", "decision", "--count")
+        self.assertEqual(result.stdout, "1\n")
+
+    def test_count_json(self):
+        result = run(self.root, "list", "--count", "--json")
+        self.assertEqual(json.loads(result.stdout), {"count": 4})
+
+    def test_zero_matches_prints_zero(self):
+        result = run(self.root, "list", "--find", "nosuchtext", "--count")
+        self.assertEqual((result.returncode, result.stdout), (0, "0\n"))
+
+    def test_count_by_state_sorts_by_count_then_value(self):
+        result = run(self.root, "list", "--count-by", "state")
+        self.assertEqual(result.stdout, "accepted\t2\nadopted\t1\nopen\t1\n")
+
+    def test_count_by_list_field_counts_each_item_and_none(self):
+        result = run(self.root, "list", "--count-by", "scope", "--json")
+        counts = json.loads(result.stdout)
+        self.assertEqual(counts, {"src/": 3, "(none)": 1, "docs/": 1})
+        self.assertEqual(list(counts), ["src/", "(none)", "docs/"])
+
+    def test_count_by_supports_counts_each_cited_id_once_per_record(self):
+        run(
+            self.root, "claim", "Shares c1 across two sets", "--scope", "src/",
+            "--supports", "c1,c2", "--supports", "c1",
+        )  # fmt: skip
+        result = run(self.root, "list", "--kind", "claim", "--count-by", "supports", "--json")
+        counts = json.loads(result.stdout)
+        self.assertEqual(counts, {"(none)": 2, "c1": 1, "c2": 1})
+        self.assertEqual(list(counts), ["(none)", "c1", "c2"])
+
+    def test_count_honours_where(self):
+        result = run(self.root, "list", "--where", "kind:decision", "--count")
+        self.assertEqual(result.stdout, "1\n")
+
+    def test_count_by_unknown_field_exits_2(self):
+        result = run(self.root, "list", "--count-by", "nosuch")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("unknown field 'nosuch'", result.stderr)
+
+    def test_count_by_takes_exactly_one_field(self):
+        result = run(self.root, "list", "--count-by", "state,kind")
+        self.assertEqual(result.returncode, 2)
+
+    def test_count_excludes_oneline_and_count_by(self):
+        for flags in (("--oneline",), ("--count-by", "state")):
+            result = run(self.root, "list", "--count", *flags)
+            self.assertEqual(result.returncode, 2, flags)
+        result = run(self.root, "list", "--count-by", "state", "--oneline")
+        self.assertEqual(result.returncode, 2)
+
+
+class ListWhereRelationTests(unittest.TestCase):
+    def test_orphan_ignores_a_decision_that_only_links_out(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            run(root, "claim", "The first premise holds", "--state", "accepted", "--scope", ".")
+            for text, choice, links in (
+                ("Pick the first option", "A", ["--depends-on", "c1"]),
+                ("Pick the second option", "B", []),
+            ):
+                run(
+                    root,
+                    "decision",
+                    text,
+                    "--choice",
+                    choice,
+                    "--cost",
+                    "none",
+                    "--scope",
+                    ".",
+                    *links,
+                )
+            result = run(root, "list", "--json", "--kind", "decision", "--where", "is:orphan")
+            self.assertEqual([e["id"] for e in json.loads(result.stdout)], ["d2"])
+            cited = run(root, "list", "--json", "--where", "is:cited")
+            self.assertEqual([e["id"] for e in json.loads(cited.stdout)], ["c1"])
+            ids = run(root, "_filter-ids", "--", "cites:c1")
+            self.assertEqual(ids.stdout.split(), ["d1"])
+
+    def test_export_and_graph_find_cited_before_narrowing_by_kind(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            run(root, "claim", "The first premise holds", "--state", "accepted", "--scope", ".")
+            run(
+                root, "decision", "Pick the first option", "--choice", "A", "--cost", "none",
+                "--scope", ".", "--depends-on", "c1",
+            )  # fmt: skip
+            exported = run(
+                root,
+                *("export", "--format", "mermaid", "--kind", "claim"),
+                *("--where", "is:cited", "--include-orphans"),
+            )
+            self.assertIn("c1", exported.stdout)
+            graphed = run(root, "graph", "--plain", "--kind", "claim", "--where", "is:cited")
+            self.assertIn("c1", graphed.stdout)
+            none = run(root, "graph", "--plain", "--kind", "claim", "--where", "is:orphan")
+            self.assertNotIn("c1", none.stdout)
+
+    def test_count_refuses_fields(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for flag in ("--count", "--count-by"):
+                extra = ["kind"] if flag == "--count-by" else []
+                result = run(Path(tmp), "list", "--json", "--fields", "id", flag, *extra)
+                self.assertEqual(result.returncode, 2, flag)
+                self.assertIn("--fields", result.stderr)
 
 
 if __name__ == "__main__":

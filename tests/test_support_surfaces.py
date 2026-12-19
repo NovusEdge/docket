@@ -27,7 +27,7 @@ LOST = [
 class WhereTests(unittest.TestCase):
     def ids(self, entries, query):
         q = where.parse(query)
-        return [e["id"] for e in ledger.project(entries) if q.matches(e)]
+        return [e["id"] for e in ledger.project(entries) if q.matches(e, frozenset(), frozenset())]
 
     def test_is_flagged(self):
         self.assertEqual(self.ids(FLAGGED, "is:flagged"), ["c2"])

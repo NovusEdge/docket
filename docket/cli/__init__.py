@@ -125,7 +125,7 @@ def _add_filter_args(p: argparse.ArgumentParser) -> None:
     p.add_argument(
         "--state", choices=tuple(sorted({state for values in STATES.values() for state in values}))
     )
-    p.add_argument("--find", help="match question or answer text")
+    p.add_argument("--find", help="match record text or a decision's choice")
     p.add_argument("--where", metavar="QUERY", help="filter with the query language")
 
 
@@ -213,7 +213,15 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="include entries a later decision retired",
     )
-    ls.add_argument("--oneline", action="store_true", help="one line per entry, no answer")
+    shape = ls.add_mutually_exclusive_group()
+    shape.add_argument("--oneline", action="store_true", help="one line per entry, no answer")
+    shape.add_argument("--count", action="store_true", help="print how many records match")
+    shape.add_argument(
+        "--count-by",
+        type=fields_arg,
+        metavar="FIELD",
+        help="print value<TAB>count per value of one field, most common first",
+    )
     ls.add_argument("--json", action="store_true", help="print projected records as JSON")
     ls.add_argument(
         "--fields",
@@ -246,9 +254,16 @@ def main(argv: list[str] | None = None) -> int:
 
     add_export_parser(sub, _add_filter_args)
 
-    sh = sub.add_parser("show", help="print one entry, human-readable")
-    sh.add_argument("id")
+    sh = sub.add_parser("show", help="print entries, human-readable")
+    sh.add_argument("ids", nargs="+", metavar="ID")
     sh.add_argument("--json", action="store_true", help="print the entry as JSON")
+    sh.add_argument(
+        "--fields",
+        type=fields_arg,
+        default=None,
+        metavar="CSV",
+        help="with --json, keep only these fields",
+    )
     sh.add_argument(
         "--legacy", action="store_true", help="with --json, keep the migration audit fields"
     )

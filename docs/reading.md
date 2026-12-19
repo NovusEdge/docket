@@ -27,6 +27,22 @@ You can narrow the list by what you need:
 
 Use `docket list --json` when you want to read the result from a script.
 
+## Read the ledger without Python
+
+Never open `.docket/ledger.jsonl` or pipe `--json` into Python. The CLI answers these directly:
+
+| To get… | Run |
+|---|---|
+| Fields of known records | `docket show d3 d7 --json --fields id,state,text` |
+| Records by text | `docket list --find TEXT`, or a bare word in `--where` |
+| Records governing a path | `docket list --where scope:PATH` |
+| What cites a record | `docket list --where cites:d3` |
+| Retired records still cited | `docket list --where "is:retired is:cited"` |
+| Records with no links | `docket list --where is:orphan` |
+| How many match | `docket list --where is:flagged --count` |
+| Counts per state | `docket list --count-by state` |
+| Records that owe review | `docket list --where is:flagged` |
+
 ## Read one record
 
 ```sh

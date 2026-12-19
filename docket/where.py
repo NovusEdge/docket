@@ -9,7 +9,7 @@ must land in both files.
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from typing import Any
@@ -18,13 +18,39 @@ from docket import support
 from docket.config import DEFAULTS
 from docket.context_model import _list, _normalize_path, scope_strength
 from docket.ledger import KINDS, STATES
+from docket.ledger_core import LEAN_FIELDS, LINK_FIELDS
 
-FIELDS = ("after", "author", "before", "branch", "is", "kind", "scope", "state", "was")
+FIELDS = (
+    "after",
+    "answers",
+    "author",
+    "before",
+    "branch",
+    "cites",
+    "depends",
+    "is",
+    "kind",
+    "scope",
+    "state",
+    "supersedes",
+    "supports",
+    "was",
+)
+# The query name of each relation term, mapped to the record fields it reads.
+_RELATIONS = {
+    "cites": LEAN_FIELDS,
+    "supports": ("supports",),
+    "depends": ("depends_on",),
+    "answers": ("answers",),
+    "supersedes": ("supersedes",),
+}
 IS_VALUES = (
     "blocked",
+    "cited",
     "conflicted",
     "corrected",
     "flagged",
+    "orphan",
     "pinned",
     "retired",
     "unbuilt",
@@ -34,6 +60,7 @@ STATE_VALUES = tuple(sorted({state for values in STATES.values() for state in va
 _TEXT_KEYS = ("id", "text", "choice", "rationale")
 _FIELD_RE = re.compile(r"[A-Za-z]+")
 _DATE_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+_ID_RE = re.compile(r"[a-z]+[0-9]+")
 # The defaults, never the configured weights: a weight set to zero in
 # config.toml would silently turn scope matching off.
 _WEIGHTS = DEFAULTS["weights"]
@@ -67,10 +94,20 @@ class Query:
     def has_fields(self) -> bool:
         return any(t.field for t in self.terms)
 
-    def matches(self, entry: Mapping[str, Any]) -> bool:
+    @property
+    def needs_links(self) -> bool:
+        return any(t.field == "is" and t.value in ("cited", "orphan") for t in self.terms)
+
+    def matches(
+        self,
+        entry: Mapping[str, Any],
+        cited: frozenset[str],
+        linked: frozenset[str],
+    ) -> bool:
+        """`cited` and `linked` come from link_sets(); is:cited and is:orphan read them."""
         groups: dict[str, bool] = {}
         for term in self.terms:
-            hit = _hit(term, entry)
+            hit = _hit(term, entry, cited, linked)
             if term.negated:
                 if hit:
                     return False
@@ -140,6 +177,8 @@ def _term(negated: bool, body: str, colon: int) -> Term:
     if field == "scope":
         return Term(field, value, negated)
     value = value.lower()
+    if field in _RELATIONS and not _ID_RE.fullmatch(value):
+        raise _fail(shown, "needs a record id such as d3")
     if field == "kind" and value not in KINDS:
         raise _fail(shown, f"unknown kind {value}; use {', '.join(KINDS)}")
     if field == "state" and value in ("retired", "blocked"):
@@ -176,7 +215,46 @@ def old_ids(entry: Mapping[str, Any]) -> tuple[str, ...]:
     return tuple(item for item in found if isinstance(item, str) and item)
 
 
-def _hit(term: Term, entry: Mapping[str, Any]) -> bool:
+def _ids_in(value: Any) -> list[str]:
+    """The ids in a link field: a string, a list, or supports' list of lists."""
+    if isinstance(value, str):
+        return [value] if value else []
+    if isinstance(value, (list, tuple)):
+        return [i for item in value for i in _ids_in(item)]
+    return []
+
+
+def _linked(entry: Mapping[str, Any], fields: tuple[str, ...]) -> set[str]:
+    return {i.lower() for field in fields for i in _ids_in(entry.get(field))}
+
+
+def cited_ids(
+    entries: Iterable[Mapping[str, Any]], fields: tuple[str, ...] = LEAN_FIELDS
+) -> frozenset[str]:
+    """The ids that current records link to through `fields`.
+
+    A retired record's own links no longer count. The default is the fields
+    that lean on a record: a successor's supersedes link does not make the
+    record it replaced cited.
+    """
+    return frozenset(i for e in entries if not e.get("retired_by") for i in _linked(e, fields))
+
+
+def link_sets(
+    entries: Iterable[Mapping[str, Any]], query: Query
+) -> tuple[frozenset[str], frozenset[str]]:
+    """(cited, linked) for Query.matches: ids leaned on, and ids linked through any field.
+
+    Take `entries` before --state, --kind and --find narrow them.
+    """
+    if not query.needs_links:
+        return frozenset(), frozenset()
+    return cited_ids(entries), cited_ids(entries, LINK_FIELDS)
+
+
+def _hit(
+    term: Term, entry: Mapping[str, Any], cited: frozenset[str], linked: frozenset[str]
+) -> bool:
     field, value = term.field, term.value
     if not field:
         return any(value in str(entry.get(key) or "").lower() for key in _TEXT_KEYS)
@@ -188,7 +266,9 @@ def _hit(term: Term, entry: Mapping[str, Any]) -> bool:
     if field in ("author", "branch"):
         return value in str(entry.get(field) or "").lower()
     if field == "is":
-        return _is(value, entry)
+        return _is(value, entry, cited, linked)
+    if field in _RELATIONS:
+        return value in _linked(entry, _RELATIONS[field])
     if field == "scope":
         return _scope(value, entry)
     day = _ts_day(entry.get("ts"))
@@ -198,7 +278,14 @@ def _hit(term: Term, entry: Mapping[str, Any]) -> bool:
     return day >= limit if field == "after" else day < limit
 
 
-def _is(value: str, entry: Mapping[str, Any]) -> bool:
+def _is(
+    value: str, entry: Mapping[str, Any], cited: frozenset[str], linked: frozenset[str]
+) -> bool:
+    ident = str(entry.get("id") or "").lower()
+    if value == "cited":
+        return ident in cited
+    if value == "orphan":
+        return not _linked(entry, LINK_FIELDS) and ident not in linked
     if value in ("flagged", "unsupported"):
         return support.surfaced(entry, value)
     if value == "pinned":
@@ -247,4 +334,15 @@ def _ts_day(raw: Any) -> date | None:
     return stamp.astimezone(timezone.utc).date()
 
 
-__all__ = ["FIELDS", "IS_VALUES", "Query", "STATE_VALUES", "Term", "WhereError", "old_ids", "parse"]
+__all__ = [
+    "FIELDS",
+    "IS_VALUES",
+    "Query",
+    "STATE_VALUES",
+    "Term",
+    "WhereError",
+    "cited_ids",
+    "link_sets",
+    "old_ids",
+    "parse",
+]

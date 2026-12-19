@@ -1,7 +1,7 @@
 """Commands that print records a person asked for: list, show, where.
 
 docket context assembles a whole briefing under a budget and lives in
-docket.cli.context_cmd, which keeps this file under the 300 line limit.
+docket.cli.context_cmd.
 """
 
 from __future__ import annotations
@@ -78,12 +78,49 @@ def fields_arg(value: str) -> list[str]:
     return names
 
 
+def _scalars(value: object) -> list:
+    if isinstance(value, list):
+        return [leaf for item in value for leaf in _scalars(item)]
+    return [value]
+
+
+def _count_keys(value: object) -> set[str]:
+    """The distinct keys one record counts under; a set so a repeated item counts once."""
+    keys = set()
+    for leaf in _scalars(value):
+        if leaf in (None, ""):
+            continue
+        keys.add(leaf if isinstance(leaf, str) else json.dumps(leaf))
+    return keys or {"(none)"}
+
+
+def _print_counts(entries: list[dict], names: list[str], as_json: bool) -> int:
+    if len(names) != 1:
+        print(f"docket: --count-by takes one field, got {len(names)}", file=sys.stderr)
+        return 2
+    counts: dict[str, int] = {}
+    for e in entries:
+        for key in _count_keys(e.get(names[0])):
+            counts[key] = counts.get(key, 0) + 1
+    ordered = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
+    if as_json:
+        print(json.dumps(dict(ordered), ensure_ascii=False, indent=2))
+    else:
+        for key, n in ordered:
+            print(f"{key}\t{n}")
+    return 0
+
+
 def cmd_list(args: argparse.Namespace) -> int:
     if args.fields and not args.json:
         print("docket: --fields needs --json", file=sys.stderr)
         return 2
+    if args.fields and (args.count or args.count_by):
+        print("docket: --fields does not apply to --count or --count-by", file=sys.stderr)
+        return 2
     query = where.parse(getattr(args, "where", None) or "")
     entries = project(read(env.ledger_path()), validated=True)
+    links = where.link_sets(entries, query)
     if not args.superseded and not query.wants_retired:
         entries = [e for e in entries if not e.get("retired_by")]
     if args.state:
@@ -92,7 +129,12 @@ def cmd_list(args: argparse.Namespace) -> int:
         entries = [e for e in entries if e.get("kind") == args.kind]
     if args.find:
         entries = [e for e in entries if _match(e, args.find)]
-    entries = [e for e in entries if query.matches(e)]
+    entries = [e for e in entries if query.matches(e, *links)]
+    if args.count:
+        print(json.dumps({"count": len(entries)}) if args.json else len(entries))
+        return 0
+    if args.count_by:
+        return _print_counts(entries, args.count_by, args.json)
     if not entries:
         if getattr(args, "json", False):
             print("[]")
@@ -153,6 +195,9 @@ def cmd_list(args: argparse.Namespace) -> int:
 
 
 def cmd_show(args: argparse.Namespace) -> int:
+    if args.fields and not args.json:
+        print("docket: --fields needs --json", file=sys.stderr)
+        return 2
     raw = read(env.ledger_path())
     if args.at:
         if not any(item.get("id") == args.at for item in raw):
@@ -161,27 +206,55 @@ def cmd_show(args: argparse.Namespace) -> int:
         at = positions(raw)
         cutoff = at[args.at]
         raw = [item for item in raw if at[item["id"]] <= cutoff]
-    if corrections.split_id(args.id):
-        return _show_correction(raw, args.id, args.json)
-    entries = project(raw, validated=True)
-    by_id = {e.get("id"): e for e in entries}
-    e = by_id.get(args.id)
-    if not e:
-        print(f"docket: no entry {args.id}", file=sys.stderr)
-        # A current id never reaches this branch, so an old id that is also a
-        # new id resolves above and stays silent.
-        if any(args.id in where.old_ids(item) for item in entries):
-            print(
-                f"docket: {args.id} was renumbered by a migration; "
-                f"find it with: docket list --where was:{args.id}",
-                file=sys.stderr,
-            )
-        return 1
+    # Projected on first use: a command that names only correction ids never needs it.
+    projected: list[dict] | None = None
+    by_id: dict = {}
+    found: list[dict] = []
+    missing = False
+    for ident in args.ids:
+        is_line = bool(corrections.split_id(ident))
+        if is_line:
+            view = _correction_view(raw, ident)
+        else:
+            if projected is None:
+                projected = project(raw, validated=True)
+                by_id = {e.get("id"): e for e in projected}
+            view = by_id.get(ident)
+            if not view:
+                _report_unknown(ident, projected)
+        if not view:
+            missing = True
+            continue
+        if args.json:
+            if not is_line:
+                view = _without_audit(view, getattr(args, "legacy", False))
+            if args.fields:
+                view = {k: view[k] for k in args.fields if k in view}
+            found.append(view)
+            continue
+        if found:
+            print()
+        found.append(view)
+        if is_line:
+            _print_correction(view)
+        else:
+            _print_entry(view, by_id)
+    if args.json and (found or len(args.ids) > 1):
+        print(json.dumps(found[0] if len(args.ids) == 1 else found, indent=2))
+    return 1 if missing else 0
 
-    if args.json:
-        print(json.dumps(_without_audit(e, getattr(args, "legacy", False)), indent=2))
-        return 0
 
+def _report_unknown(ident: str, entries: list[dict]) -> None:
+    print(f"docket: no entry {ident}", file=sys.stderr)
+    if any(ident in where.old_ids(item) for item in entries):
+        print(
+            f"docket: {ident} was renumbered by a migration; "
+            f"find it with: docket list --where was:{ident}",
+            file=sys.stderr,
+        )
+
+
+def _print_entry(e: dict, by_id: dict) -> None:
     def cite(i: str) -> str:
         q = by_id.get(i, {}).get("text")
         return f"{i} ({q})" if q else i
@@ -243,30 +316,28 @@ def cmd_show(args: argparse.Namespace) -> int:
     print(
         f"  Author: {e.get('author', '')}  Session: {e.get('session', '')}  Branch: {e.get('branch', '')}"
     )
-    return 0
 
 
-def _show_correction(raw: list, ident: str, as_json: bool) -> int:
+def _correction_view(raw: list, ident: str) -> dict | None:
     at = next((index for index, item in enumerate(raw) if item["id"] == ident), None)
     if at is None:
         print(f"docket: no entry {ident}", file=sys.stderr)
-        return 1
+        return None
     line = raw[at]
     target = next(i for i in corrections.fold(raw[:at]) if i["id"] == line["corrects"])
-    before = {field: target.get(field) for field in line["fields"]}
-    if as_json:
-        print(json.dumps({**line, "before": before}, indent=2))
-        return 0
-    print(f"{ident}  correction  corrects {line['corrects']}")
-    for field, value in line["fields"].items():
-        print(f"  {field}: {json.dumps(before[field])} -> {json.dumps(value)}")
-    if line["reason"]:
-        print(f"  Reason: {line['reason']}")
+    return {**line, "before": {field: target.get(field) for field in line["fields"]}}
+
+
+def _print_correction(view: dict) -> None:
+    print(f"{view['id']}  correction  corrects {view['corrects']}")
+    for field, value in view["fields"].items():
+        print(f"  {field}: {json.dumps(view['before'][field])} -> {json.dumps(value)}")
+    if view["reason"]:
+        print(f"  Reason: {view['reason']}")
     print(
-        f"  Author: {line['author']}  Session: {line['session']}  Branch: {line['branch']}  "
-        f"Ts: {line['ts']}"
+        f"  Author: {view['author']}  Session: {view['session']}  Branch: {view['branch']}  "
+        f"Ts: {view['ts']}"
     )
-    return 0
 
 
 def cmd_where(args: argparse.Namespace) -> int:
@@ -287,8 +358,10 @@ def cmd_filter_ids(args: argparse.Namespace) -> int:
     if parts[:1] == ["--"]:
         parts = parts[1:]
     query = where.parse(" ".join(parts))
-    for e in project(read(env.ledger_path()), validated=True):
-        if query.matches(e):
+    entries = project(read(env.ledger_path()), validated=True)
+    links = where.link_sets(entries, query)
+    for e in entries:
+        if query.matches(e, *links):
             print(e["id"])
     return 0
 

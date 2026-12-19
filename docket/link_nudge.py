@@ -13,15 +13,14 @@ from typing import Any
 
 from docket.config import DEFAULTS
 from docket.context import scope_strength
-
-_LINKS = ("supports", "depends_on", "supersedes", "answers")
+from docket.ledger_core import LINK_FIELDS
 
 
 def wants_nudge(record: dict[str, Any]) -> bool:
     return (
         record.get("kind") == "decision"
         and bool(record.get("scope"))
-        and not any(record.get(field) for field in _LINKS)
+        and not any(record.get(field) for field in LINK_FIELDS)
     )
 
 

@@ -153,6 +153,12 @@ A delegated agent runs step 3 for its own scope and reports the revision it used
 
 `list --json` prints every field of every record, which is large: pass `--fields id,kind,state,text` for what you need. It and `show --json` drop the schema 1 `legacy` field unless you pass `--legacy`. See [the JSON shapes](../../docs/commands.md#json-shapes) for derived fields such as `recorded_state`, `applicable`, and `blocked_by`.
 
+Read the ledger with the CLI, never by opening `.docket/ledger.jsonl` or piping `--json` into Python:
+
+- `docket show d3 d7 --json --fields id,state,text` for known IDs (one ID prints an object, several an array)
+- `list --find TEXT`, `--where scope:PATH`, `--where cites:d3`, `--where "is:retired is:cited"`, `--where is:orphan`, `--where is:flagged`
+- `list --count` and `list --count-by state` for totals
+
 Evidence is recorder-supplied provenance; docket does not check it. Re-run `docket context` after compaction or resume.
 
 ## Elsewhere
