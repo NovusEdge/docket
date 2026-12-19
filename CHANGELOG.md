@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Questions with more than one current answer read `conflicted`. `docket resolve QUESTION --keep ID` retires the other answers, `where is:conflicted` lists them, and `docket check` prints them as warnings without changing its exit code.
 - `docket decision --built/--not-built` and a `built` field in `docket record` batches mark a decision designed but not implemented. `where is:unbuilt` selects them, and viewers and `export` show "adopted, not built".
 - `docket record` batches accept correction, review and retirement lines.
+- A decision written with a scope and no links gets a stderr note naming up to three current decisions with overlapping scope. It never refuses the write.
 
 ### Changed
 
