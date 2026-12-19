@@ -10,10 +10,18 @@ from __future__ import annotations
 
 import copy
 from collections.abc import Mapping
-from datetime import datetime, timezone
 from typing import Any
 
-from docket.ledger_core import RETIREMENT_KIND, RETIREMENT_RE, SCHEMA, Prefix, require_current
+from docket.ledger_core import (
+    RETIREMENT_KIND,
+    RETIREMENT_RE,
+    SCHEMA,
+    Prefix,
+    check_line_fields,
+    line_parts,
+    line_stamp,
+    split_line_id,
+)
 from docket.ledger_core import error as _error
 
 KIND = RETIREMENT_KIND
@@ -35,15 +43,11 @@ LINE_FIELDS = frozenset(
 
 
 def split_id(ident: str) -> tuple[str, int] | None:
-    match = RETIREMENT_RE.fullmatch(ident)
-    return (match.group(1), int(match.group(2))) if match else None
+    return split_line_id(RETIREMENT_RE, ident)
 
 
 def parts_of(ident: str) -> tuple[str, int]:
-    parts = split_id(ident)
-    if parts is None:
-        raise ValueError(f"not a retirement id: {ident!r}")
-    return parts
+    return line_parts(RETIREMENT_RE, "retirement", ident)
 
 
 def validate(record: dict[str, Any], prefix: Prefix | None) -> dict[str, Any]:
@@ -51,13 +55,7 @@ def validate(record: dict[str, Any], prefix: Prefix | None) -> dict[str, Any]:
     ident = record.get("id")
     if not isinstance(ident, str) or (parts := split_id(ident)) is None:
         raise _error("record", "retirement id must match <record id>.x<n> with n from 1")
-    unknown = sorted(set(record) - LINE_FIELDS)
-    if unknown:
-        raise _error(ident, f"unknown field(s): {', '.join(unknown)}")
-    require_current(record)
-    for field in ("ts", "author", "session", "branch", "reason"):
-        if not isinstance(record.get(field), str):
-            raise _error(ident, f"{field} must be a string")
+    check_line_fields(record, ident, LINE_FIELDS, ("ts", "author", "session", "branch", "reason"))
     if not record["reason"].strip():
         raise _error(ident, "a retirement needs a non-empty reason")
     for field in ("question", "kept"):
@@ -209,10 +207,7 @@ def make(
         "id": "",
         "retires": target,
         "reason": reason,
-        "ts": ts if ts is not None else datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "author": author,
-        "session": session,
-        "branch": branch,
+        **line_stamp(ts, author, session, branch),
     }
     if question:
         line["question"] = question

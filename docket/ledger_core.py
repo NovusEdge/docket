@@ -9,6 +9,8 @@ top of the file.
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
+from datetime import datetime, timezone
 from typing import Any
 
 SCHEMA = 3
@@ -53,6 +55,60 @@ def require_current(record: dict[str, Any]) -> None:
         raise error("schema", f"expected schema {SCHEMA}, got {schema!r}")
     if schema < SCHEMA:
         raise SchemaTooOld(max(schema, 1))
+
+
+def split_line_id(pattern: re.Pattern[str], ident: str) -> tuple[str, int] | None:
+    match = pattern.fullmatch(ident)
+    return (match.group(1), int(match.group(2))) if match else None
+
+
+def line_parts(pattern: re.Pattern[str], noun: str, ident: str) -> tuple[str, int]:
+    """split_line_id for an id that validation already accepted."""
+    parts = split_line_id(pattern, ident)
+    if parts is None:
+        raise ValueError(f"not a {noun} id: {ident!r}")
+    return parts
+
+
+def check_line_fields(
+    record: dict[str, Any], ident: str, line_fields: frozenset[str], string_fields: tuple[str, ...]
+) -> None:
+    unknown = sorted(set(record) - line_fields)
+    if unknown:
+        raise error(ident, f"unknown field(s): {', '.join(unknown)}")
+    require_current(record)
+    for field in string_fields:
+        if not isinstance(record.get(field), str):
+            raise error(ident, f"{field} must be a string")
+
+
+def line_stamp(ts: str | None, author: str, session: str, branch: str) -> dict[str, str]:
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return {
+        "ts": ts if ts is not None else now,
+        "author": author,
+        "session": session,
+        "branch": branch,
+    }
+
+
+def fold_lines(
+    entries: list[dict[str, Any]],
+    kind: str,
+    target_key: str,
+    apply: Callable[[dict[str, Any], dict[str, Any]], dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Records in order, each ``kind`` line replaced by ``apply(record, line)`` on its target."""
+    result: list[dict[str, Any]] = []
+    index: dict[str, int] = {}
+    for entry in entries:
+        if entry.get("kind") != kind:
+            index[entry["id"]] = len(result)
+            result.append(entry)
+            continue
+        position = index[entry[target_key]]
+        result[position] = apply(dict(result[position]), entry)
+    return result
 
 
 def _normalized(value: str) -> str:

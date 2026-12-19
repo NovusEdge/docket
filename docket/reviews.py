@@ -9,10 +9,19 @@ flagged or blocked ground is never pinned; it clears when that ground does.
 from __future__ import annotations
 
 import copy
-from datetime import datetime, timezone
 from typing import Any
 
-from docket.ledger_core import REVIEW_KIND, REVIEW_RE, SCHEMA, Prefix, require_current
+from docket.ledger_core import (
+    REVIEW_KIND,
+    REVIEW_RE,
+    SCHEMA,
+    Prefix,
+    check_line_fields,
+    fold_lines,
+    line_parts,
+    line_stamp,
+    split_line_id,
+)
 from docket.ledger_core import error as _error
 from docket.support import INHERITED
 
@@ -23,15 +32,11 @@ LINE_FIELDS = frozenset(
 
 
 def split_id(ident: str) -> tuple[str, int] | None:
-    match = REVIEW_RE.fullmatch(ident)
-    return (match.group(1), int(match.group(2))) if match else None
+    return split_line_id(REVIEW_RE, ident)
 
 
 def parts_of(ident: str) -> tuple[str, int]:
-    parts = split_id(ident)
-    if parts is None:
-        raise ValueError(f"not a review id: {ident!r}")
-    return parts
+    return line_parts(REVIEW_RE, "review", ident)
 
 
 def validate(record: dict[str, Any], prefix: Prefix | None) -> dict[str, Any]:
@@ -39,13 +44,7 @@ def validate(record: dict[str, Any], prefix: Prefix | None) -> dict[str, Any]:
     ident = record.get("id")
     if not isinstance(ident, str) or (parts := split_id(ident)) is None:
         raise _error("record", "review id must match <record id>.r<n> with n from 1")
-    unknown = sorted(set(record) - LINE_FIELDS)
-    if unknown:
-        raise _error(ident, f"unknown field(s): {', '.join(unknown)}")
-    require_current(record)
-    for field in ("ts", "author", "session", "branch", "note"):
-        if not isinstance(record.get(field), str):
-            raise _error(ident, f"{field} must be a string")
+    check_line_fields(record, ident, LINE_FIELDS, ("ts", "author", "session", "branch", "note"))
     target_id, number = parts
     if record.get("reviews") != target_id:
         raise _error(ident, "a review id must start with the id it reviews")
@@ -73,21 +72,15 @@ def validate(record: dict[str, Any], prefix: Prefix | None) -> dict[str, Any]:
 
 def fold(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Records with their review lines attached as ``reviews``, the lines removed."""
-    result: list[dict[str, Any]] = []
-    index: dict[str, int] = {}
-    for entry in entries:
-        if entry.get("kind") != KIND:
-            index[entry["id"]] = len(result)
-            result.append(entry)
-            continue
-        position = index[entry["reviews"]]
-        current = dict(result[position])
+
+    def apply(current: dict[str, Any], entry: dict[str, Any]) -> dict[str, Any]:
         current["reviews"] = [
             *current.get("reviews", []),
             {"id": entry["id"], "grounds": dict(entry["grounds"]), "note": entry["note"]},
         ]
-        result[position] = current
-    return result
+        return current
+
+    return fold_lines(entries, KIND, "reviews", apply)
 
 
 def allocate(entries: list[dict[str, Any]], target: str) -> str:
@@ -115,10 +108,7 @@ def make(
         "reviews": target,
         "grounds": {},
         "note": note,
-        "ts": ts if ts is not None else datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "author": author,
-        "session": session,
-        "branch": branch,
+        **line_stamp(ts, author, session, branch),
     }
 
 

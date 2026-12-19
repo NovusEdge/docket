@@ -9,7 +9,6 @@ what a record commits to, which is why choice, state, and relations are fixed.
 from __future__ import annotations
 
 import copy
-from datetime import datetime, timezone
 from typing import Any
 
 from docket.ledger_core import (
@@ -17,9 +16,13 @@ from docket.ledger_core import (
     CORRECTION_RE,
     SCHEMA,
     Prefix,
+    check_line_fields,
+    fold_lines,
+    line_parts,
+    line_stamp,
     reject_empty_reasoning,
     reject_question_text,
-    require_current,
+    split_line_id,
 )
 from docket.ledger_core import error as _error
 
@@ -43,16 +46,12 @@ LINE_FIELDS = frozenset(
 
 
 def split_id(ident: str) -> tuple[str, int] | None:
-    match = CORRECTION_RE.fullmatch(ident)
-    return (match.group(1), int(match.group(2))) if match else None
+    return split_line_id(CORRECTION_RE, ident)
 
 
 def parts_of(ident: str) -> tuple[str, int]:
     """split_id for an id that validation already accepted."""
-    parts = split_id(ident)
-    if parts is None:
-        raise ValueError(f"not a correction id: {ident!r}")
-    return parts
+    return line_parts(CORRECTION_RE, "correction", ident)
 
 
 def correctable(kind: str) -> frozenset[str]:
@@ -72,13 +71,7 @@ def validate(record: dict[str, Any], prefix: Prefix | None) -> dict[str, Any]:
     ident = record.get("id")
     if not isinstance(ident, str) or (parts := split_id(ident)) is None:
         raise _error("record", "correction id must match <record id>.<n> with n from 1")
-    unknown = sorted(set(record) - LINE_FIELDS)
-    if unknown:
-        raise _error(ident, f"unknown field(s): {', '.join(unknown)}")
-    require_current(record)
-    for field in ("ts", "author", "session", "branch", "reason"):
-        if not isinstance(record.get(field), str):
-            raise _error(ident, f"{field} must be a string")
+    check_line_fields(record, ident, LINE_FIELDS, ("ts", "author", "session", "branch", "reason"))
     target_id, number = parts
     if record.get("corrects") != target_id:
         raise _error(ident, "a correction id must start with the id it corrects")
@@ -116,23 +109,17 @@ def fold(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
     correction. A record with no corrections is passed through untouched, so
     its revision digest does not change.
     """
-    result: list[dict[str, Any]] = []
-    index: dict[str, int] = {}
-    for entry in entries:
-        if entry.get("kind") != KIND:
-            index[entry["id"]] = len(result)
-            result.append(entry)
-            continue
-        position = index[entry["corrects"]]
-        current = dict(result[position])
+
+    def apply(current: dict[str, Any], entry: dict[str, Any]) -> dict[str, Any]:
         original = dict(current.get("original", {}))
         for field, value in entry["fields"].items():
             original.setdefault(field, copy.deepcopy(current.get(field)))
             current[field] = copy.deepcopy(value)
         current["original"] = original
         current["corrections"] = [*current.get("corrections", []), entry["id"]]
-        result[position] = current
-    return result
+        return current
+
+    return fold_lines(entries, KIND, "corrects", apply)
 
 
 def allocate(entries: list[dict[str, Any]], target: str) -> str:
@@ -161,10 +148,7 @@ def make(
         "corrects": target,
         "fields": copy.deepcopy(fields),
         "reason": reason,
-        "ts": ts if ts is not None else datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "author": author,
-        "session": session,
-        "branch": branch,
+        **line_stamp(ts, author, session, branch),
     }
 
 
