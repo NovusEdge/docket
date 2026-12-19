@@ -162,8 +162,13 @@ def _link_notes(path: Any, written: list[dict[str, Any]]) -> list[str]:
 def _write_notes(
     before: list[dict[str, Any]], path: Any, written: list[dict[str, Any]]
 ) -> list[str]:
-    reopened = _reopened(before, path, written) if before else []
-    return [*reopened, *_link_notes(path, written)]
+    # The record is already on disk and printed; a failing advisory must not turn that into exit 1,
+    # which would invite a retry that duplicates it.
+    try:
+        reopened = _reopened(before, path, written) if before else []
+        return [*reopened, *_link_notes(path, written)]
+    except Exception:
+        return []
 
 
 def _report(
@@ -222,12 +227,12 @@ def _append_cli(kind: str, args: argparse.Namespace) -> int:
         path = env.ledger_path()
         before = project(read(path), validated=True) if entry["supersedes"] else []
         entry = append(path, entry, dry_run=args.dry_run)
-        notes = [] if args.dry_run else _write_notes(before, path, [entry])
     except (LedgerError, OSError, json.JSONDecodeError) as exc:
         print(str(exc), file=sys.stderr)
         return 1
     _report([entry], [stated], as_json=args.json, dry_run=args.dry_run)
-    _print_notes(notes)
+    if not args.dry_run:
+        _print_notes(_write_notes(before, path, [entry]))
     return 0
 
 
@@ -338,12 +343,12 @@ def cmd_record(args: argparse.Namespace) -> int:
         supersedes = any(r.get("supersedes") for r in records)
         before = project(read(path), validated=True) if supersedes else []
         written = append_many(path, records, dry_run=args.dry_run)
-        notes = [] if args.dry_run else _write_notes(before, path, written)
     except (LedgerError, OSError) as exc:
         print(str(exc), file=sys.stderr)
         return 1
     _report(written, stated, as_json=args.json, dry_run=args.dry_run)
-    _print_notes(notes)
+    if not args.dry_run:
+        _print_notes(_write_notes(before, path, written))
     return 0
 
 

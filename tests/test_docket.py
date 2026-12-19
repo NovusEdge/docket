@@ -1306,6 +1306,49 @@ class LinkNudgeTests(unittest.TestCase):
             "docket: d3: no links; decisions with overlapping scope: d2, d1.", result.stderr
         )
 
+    def test_a_failing_note_step_leaves_the_write_reported_and_exit_zero(self):
+        from docket.cli import record as cli_record
+
+        self.git_init()
+        self.decide("Use Postgres for storage")
+        args = argparse.Namespace(
+            text="Use SQLite for caches",
+            choice="SQLite",
+            cost="none",
+            scope=[self.SCOPE],
+            rationale="",
+            supports=None,
+            depends_on=None,
+            answers=None,
+            supersedes=None,
+            supersede_reason=None,
+            evidence=None,
+            revisit=None,
+            pin=False,
+            state="adopted",
+            alternative=None,
+            decided_by=None,
+            not_built=False,
+            built=False,
+            dry_run=False,
+            json=False,
+        )
+        out, err = io.StringIO(), io.StringIO()
+        cwd = os.getcwd()
+        os.chdir(self.root)
+        self.addCleanup(os.chdir, cwd)
+        env = {"DOCKET_HOME": str(self.root / "global"), "DOCKET_AUTHOR": "test"}
+        with (
+            mock.patch.dict(os.environ, env),
+            mock.patch.object(cli_record.link_nudge, "suggest_many", side_effect=OSError("boom")),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+        ):
+            code = cli_record.cmd_decision(args)
+        self.assertEqual(code, 0, err.getvalue())
+        self.assertTrue(out.getvalue().startswith("d2  "))
+        self.assertNotIn("Traceback", err.getvalue())
+
     def test_outside_a_git_repository_there_is_no_note(self):
         self.decide("Use Postgres for storage")
         result = self.decide("Use SQLite for caches")
