@@ -12,7 +12,15 @@ from pathlib import Path
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT))
 
-from docket import corrections, features, ledger, merge_driver, migrate, retirements, reviews  # noqa: E402
+from docket import (  # noqa: E402
+    corrections,
+    features,
+    ledger,
+    merge_driver,
+    migrate,
+    retirements,
+    reviews,
+)
 from docket.ledger import make_record, read  # noqa: E402
 
 
