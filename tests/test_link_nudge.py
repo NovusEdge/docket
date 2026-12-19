@@ -1,4 +1,5 @@
 import unittest
+from unittest import mock
 
 from docket import link_nudge
 
@@ -56,6 +57,41 @@ class SuggestTests(unittest.TestCase):
     def test_scope_matching_no_tracked_file_suggests_nothing(self):
         current = [decision("d1", ["docket/ledger.py"])]
         self.assertEqual(link_nudge.suggest(decision("d9", ["gone/file.py"]), current, FILES), [])
+
+    def test_more_shared_files_beat_a_newer_id(self):
+        current = [
+            decision("d1", ["docket/*.py"]),
+            decision("d5", ["docket/ledger.py"]),
+        ]
+        got = link_nudge.suggest(decision("d9", ["docket/*.py"]), current, FILES)
+        self.assertEqual(got, ["d1", "d5"])
+
+    def test_ids_rank_numerically_at_equal_overlap(self):
+        current = [decision("d9", ["docket/ledger.py"]), decision("d12", ["docket/ledger.py"])]
+        got = link_nudge.suggest(decision("d20", ["docket/ledger.py"]), current, FILES)
+        self.assertEqual(got, ["d12", "d9"])
+
+
+class SuggestManyTests(unittest.TestCase):
+    def test_a_batch_record_counts_for_later_records_only_and_once(self):
+        first = decision("d8", ["docket/ledger.py"])
+        second = decision("d9", ["docket/ledger.py"])
+        current = [decision("d1", ["docket/ledger.py"]), first, second]
+        got = link_nudge.suggest_many([first, second], current, FILES)
+        self.assertEqual(got, {"d8": ["d1"], "d9": ["d8", "d1"]})
+
+    def test_a_record_missing_from_current_still_counts_for_later_ones(self):
+        first = decision("d8", ["docket/ledger.py"])
+        second = decision("d9", ["docket/ledger.py"])
+        got = link_nudge.suggest_many([first, second], [], FILES)
+        self.assertEqual(got, {"d8": [], "d9": ["d8"]})
+
+    def test_each_decision_scope_is_resolved_once(self):
+        current = [decision("d1", ["docket/ledger.py"]), decision("d2", ["docket/*.py"])]
+        batch = [decision("d8", ["docket/ledger.py"]), decision("d9", ["docket/*.py"])]
+        with mock.patch.object(link_nudge, "_governed", wraps=link_nudge._governed) as governed:
+            link_nudge.suggest_many(batch, current, FILES)
+        self.assertEqual(governed.call_count, 4)
 
 
 if __name__ == "__main__":

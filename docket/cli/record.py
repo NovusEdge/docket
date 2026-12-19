@@ -4,7 +4,7 @@ import re
 import sys
 from typing import Any
 
-from docket import corrections, env, retirements, reviews
+from docket import corrections, env, link_nudge, retirements, reviews
 from docket.cli.correct import corrections_fields
 from docket.ledger import (
     LedgerError,
@@ -140,6 +140,32 @@ def _reopened(before: list[dict[str, Any]], path: Any, written: list[dict[str, A
     return list(notes.values())
 
 
+def _link_notes(path: Any, written: list[dict[str, Any]]) -> list[str]:
+    decisions = [entry for entry in written if entry.get("kind") == "decision"]
+    unlinked = [entry for entry in decisions if link_nudge.wants_nudge(entry)]
+    if not unlinked:
+        return []
+    # The repository the command runs in, not the ledger's parent: a global ledger lives outside it.
+    files = link_nudge.tracked_files(env.project_root())
+    if not files:
+        return []
+    found = link_nudge.suggest_many(decisions, project(read(path), validated=True), files)
+    return [
+        f"docket: {entry['id']}: no links; decisions with overlapping scope: "
+        f"{', '.join(found[entry['id']])}. Link one with --supports or --depends-on if it holds "
+        "this one up."
+        for entry in unlinked
+        if found[entry["id"]]
+    ]
+
+
+def _write_notes(
+    before: list[dict[str, Any]], path: Any, written: list[dict[str, Any]]
+) -> list[str]:
+    reopened = _reopened(before, path, written) if before else []
+    return [*reopened, *_link_notes(path, written)]
+
+
 def _report(
     entries: list[dict[str, Any]], stated: list[frozenset[str]], *, as_json: bool, dry_run: bool
 ) -> None:
@@ -196,7 +222,7 @@ def _append_cli(kind: str, args: argparse.Namespace) -> int:
         path = env.ledger_path()
         before = project(read(path), validated=True) if entry["supersedes"] else []
         entry = append(path, entry, dry_run=args.dry_run)
-        notes = [] if args.dry_run or not before else _reopened(before, path, [entry])
+        notes = [] if args.dry_run else _write_notes(before, path, [entry])
     except (LedgerError, OSError, json.JSONDecodeError) as exc:
         print(str(exc), file=sys.stderr)
         return 1
@@ -312,7 +338,7 @@ def cmd_record(args: argparse.Namespace) -> int:
         supersedes = any(r.get("supersedes") for r in records)
         before = project(read(path), validated=True) if supersedes else []
         written = append_many(path, records, dry_run=args.dry_run)
-        notes = [] if args.dry_run or not before else _reopened(before, path, written)
+        notes = [] if args.dry_run else _write_notes(before, path, written)
     except (LedgerError, OSError) as exc:
         print(str(exc), file=sys.stderr)
         return 1

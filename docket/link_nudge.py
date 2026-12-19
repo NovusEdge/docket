@@ -45,20 +45,42 @@ def _number(ident: str) -> int:
     return int(digits) if digits else 0
 
 
+def suggest_many(
+    records: list[dict[str, Any]], current: list[dict[str, Any]], files: list[str], limit: int = 3
+) -> dict[str, list[str]]:
+    """Suggestions per record id, resolving each decision's governed files once.
+
+    ``records`` is an ordered batch: a record counts as current for the ones
+    after it, never for the ones before it.
+    """
+    candidates = {other["id"]: other for other in current if other.get("kind") == "decision"}
+    for record in records:
+        candidates.setdefault(record["id"], record)
+    governed: dict[str, set[str]] = {}
+
+    def files_of(entry: dict[str, Any]) -> set[str]:
+        if entry["id"] not in governed:
+            governed[entry["id"]] = _governed(entry, files)
+        return governed[entry["id"]]
+
+    later = {record["id"] for record in records}
+    found: dict[str, list[str]] = {}
+    for record in records:
+        later.discard(record["id"])
+        mine = files_of(record)
+        scored = []
+        for ident, other in candidates.items():
+            if ident == record["id"] or ident in later or other.get("retired_by") or not mine:
+                continue
+            shared = len(mine & files_of(other))
+            if shared:
+                scored.append((shared, _number(ident), ident))
+        scored.sort(reverse=True)
+        found[record["id"]] = [ident for _, _, ident in scored[:limit]]
+    return found
+
+
 def suggest(
     record: dict[str, Any], current: list[dict[str, Any]], files: list[str], limit: int = 3
 ) -> list[str]:
-    mine = _governed(record, files)
-    if not mine:
-        return []
-    scored = []
-    for other in current:
-        if other.get("kind") != "decision" or other.get("id") == record.get("id"):
-            continue
-        if other.get("retired_by"):
-            continue
-        shared = len(mine & _governed(other, files))
-        if shared:
-            scored.append((shared, _number(other["id"]), other["id"]))
-    scored.sort(reverse=True)
-    return [ident for _, _, ident in scored[:limit]]
+    return suggest_many([record], current, files, limit)[record["id"]]
