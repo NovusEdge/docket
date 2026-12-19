@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-19
+
 ### Changed
 
 - The web graph's Organic layout uses ForceAtlas2 forces, as in Gephi, so clusters spread out with a clear gap around every card instead of clumping. With Organic chosen, the settings show Spacing and Gravity sliders, saved in the page link.
@@ -886,7 +888,8 @@ the breaking-change notes before upgrading.
 
 Versions before 0.6.1 carry no git tag. Their history is in the commit log.
 
-[Unreleased]: https://github.com/NovusEdge/docket/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/NovusEdge/docket/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/NovusEdge/docket/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/NovusEdge/docket/compare/v0.33.0...v1.0.0
 [0.33.0]: https://github.com/NovusEdge/docket/compare/v0.32.1...v0.33.0
 [0.32.1]: https://github.com/NovusEdge/docket/compare/v0.32.0...v0.32.1
