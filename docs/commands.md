@@ -53,6 +53,8 @@ Every ID flag takes a comma-separated list and may be repeated; `--depends-on c1
 
 A claim or decision needs at least four words of text. Questions are exempt from that and from the scope and cost requirements.
 
+A decision with a scope and no `--supports`, `--depends-on`, `--supersedes` or `--answers` gets a stderr note, from `decision` and `record` alike, naming up to three current decisions whose scope overlaps, when the command runs inside a git checkout; it never refuses the write or changes the exit code, and prints nothing on `--dry-run`.
+
 `docket record [FILE] [--dry-run] [--json]`
 
 Append a batch of records from JSONL, one record per line, read from FILE or stdin. Each line holds a record's own fields: `kind`, `text`, and any of `state`, `choice`, `alternatives`, `scope`, `rationale`, `supports`, `depends_on`, `answers`, `supersedes`, `supersede_reason`, `evidence`, `revisit`, `cost_if_wrong`, `pinned`, `decided_by`, and `built` (a boolean). A line may also use `cost`, `alternative` and `pin`, a string for any list field, a comma string for ID lists and `supports`, and one object for `evidence`; a line that gives both an alias and its stored name is refused. An ID written `@N` names the Nth record of the batch, counted from 1. Every line is validated before any is written, so one bad line writes nothing.

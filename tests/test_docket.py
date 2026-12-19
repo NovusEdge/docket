@@ -1223,6 +1223,149 @@ class ReopenNoteTests(unittest.TestCase):
         self.assertIn("q1 is open again", result.stderr)
 
 
+class LinkNudgeTests(unittest.TestCase):
+    SCOPE = "docket/ledger.py"
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.root = Path(self._tmp.name)
+        (self.root / "docket").mkdir()
+        (self.root / self.SCOPE).write_text("x = 1\n")
+
+    def git_init(self):
+        subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
+        subprocess.run(["git", "add", self.SCOPE], cwd=self.root, check=True)
+
+    def decide(self, text, *extra):
+        return run(
+            self.root,
+            "decision",
+            text,
+            "--choice",
+            text.split()[1],
+            "--cost",
+            "none",
+            "--scope",
+            self.SCOPE,
+            *extra,
+        )
+
+    def batch_line(self, text):
+        return json.dumps(
+            {
+                "kind": "decision",
+                "text": text,
+                "choice": text.split()[1],
+                "rationale": "Because.",
+                "cost_if_wrong": "none",
+                "scope": [self.SCOPE],
+            }
+        )
+
+    def test_an_unlinked_decision_names_the_overlapping_one(self):
+        self.git_init()
+        self.assertEqual(self.decide("Use Postgres for storage").returncode, 0)
+        result = self.decide("Use SQLite for caches")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("docket: d2: no links; decisions with overlapping scope: d1.", result.stderr)
+        self.assertEqual(result.stdout.split()[0], "d2")
+
+    def test_a_linked_decision_gets_no_note(self):
+        self.git_init()
+        self.decide("Use Postgres for storage")
+        result = self.decide("Use SQLite for caches", "--depends-on", "d1")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("no links", result.stderr)
+
+    def test_dry_run_gets_no_note(self):
+        self.git_init()
+        self.decide("Use Postgres for storage")
+        result = self.decide("Use SQLite for caches", "--dry-run")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("no links", result.stderr)
+
+    def test_json_keeps_the_note_off_stdout(self):
+        self.git_init()
+        self.decide("Use Postgres for storage")
+        result = self.decide("Use SQLite for caches", "--json")
+        self.assertIn("no links", result.stderr)
+        self.assertEqual(json.loads(result.stdout)["id"], "d2")
+
+    def test_a_batch_notes_each_unlinked_decision_once_per_neighbour(self):
+        self.git_init()
+        self.decide("Use Postgres for storage")
+        batch = self.root / "batch.jsonl"
+        batch.write_text(
+            self.batch_line("Use SQLite for caches") + "\n" + self.batch_line("Use Redis for jobs")
+        )
+        result = run(self.root, "record", str(batch))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("docket: d2: no links; decisions with overlapping scope: d1.", result.stderr)
+        self.assertIn(
+            "docket: d3: no links; decisions with overlapping scope: d2, d1.", result.stderr
+        )
+
+    def test_a_failing_note_step_leaves_the_write_reported_and_exit_zero(self):
+        from docket.cli import record as cli_record
+
+        self.git_init()
+        self.decide("Use Postgres for storage")
+        args = argparse.Namespace(
+            text="Use SQLite for caches",
+            choice="SQLite",
+            cost="none",
+            scope=[self.SCOPE],
+            rationale="",
+            supports=None,
+            depends_on=None,
+            answers=None,
+            supersedes=None,
+            supersede_reason=None,
+            evidence=None,
+            revisit=None,
+            pin=False,
+            state="adopted",
+            alternative=None,
+            decided_by=None,
+            not_built=False,
+            built=False,
+            dry_run=False,
+            json=False,
+        )
+        out, err = io.StringIO(), io.StringIO()
+        cwd = os.getcwd()
+        os.chdir(self.root)
+        self.addCleanup(os.chdir, cwd)
+        env = {"DOCKET_HOME": str(self.root / "global"), "DOCKET_AUTHOR": "test"}
+        with (
+            mock.patch.dict(os.environ, env),
+            mock.patch.object(cli_record.link_nudge, "suggest_many", side_effect=OSError("boom")),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+        ):
+            code = cli_record.cmd_decision(args)
+        self.assertEqual(code, 0, err.getvalue())
+        self.assertTrue(out.getvalue().startswith("d2  "))
+        self.assertNotIn("Traceback", err.getvalue())
+
+    def test_a_failing_link_note_keeps_the_reopened_note(self):
+        from docket.cli import record as cli_record
+
+        with (
+            mock.patch.object(cli_record, "_reopened", return_value=["docket: kept"]),
+            mock.patch.object(cli_record, "_link_notes", side_effect=OSError("boom")),
+        ):
+            notes = cli_record._write_notes([{"id": "d1"}], "ledger", [])
+        self.assertEqual(notes, ["docket: kept"])
+
+    def test_outside_a_git_repository_there_is_no_note(self):
+        self.decide("Use Postgres for storage")
+        result = self.decide("Use SQLite for caches")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("no links", result.stderr)
+
+
 class DivergedConflictShowTests(unittest.TestCase):
     def test_show_names_the_answers_when_both_are_retired(self):
         with tempfile.TemporaryDirectory() as tmp:
