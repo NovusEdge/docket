@@ -1910,6 +1910,20 @@ class ListCountTests(unittest.TestCase):
         self.assertEqual(counts, {"src/": 3, "(none)": 1, "docs/": 1})
         self.assertEqual(list(counts), ["src/", "(none)", "docs/"])
 
+    def test_count_by_supports_counts_each_cited_id_once_per_record(self):
+        run(
+            self.root, "claim", "Shares c1 across two sets", "--scope", "src/",
+            "--supports", "c1,c2", "--supports", "c1",
+        )  # fmt: skip
+        result = run(self.root, "list", "--kind", "claim", "--count-by", "supports", "--json")
+        counts = json.loads(result.stdout)
+        self.assertEqual(counts, {"(none)": 2, "c1": 1, "c2": 1})
+        self.assertEqual(list(counts), ["(none)", "c1", "c2"])
+
+    def test_count_honours_where(self):
+        result = run(self.root, "list", "--where", "kind:decision", "--count")
+        self.assertEqual(result.stdout, "1\n")
+
     def test_count_by_unknown_field_exits_2(self):
         result = run(self.root, "list", "--count-by", "nosuch")
         self.assertEqual(result.returncode, 2)

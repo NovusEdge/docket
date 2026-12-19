@@ -1,7 +1,7 @@
 """Commands that print records a person asked for: list, show, where.
 
 docket context assembles a whole briefing under a budget and lives in
-docket.cli.context_cmd, which keeps this file under the 300 line limit.
+docket.cli.context_cmd.
 """
 
 from __future__ import annotations
@@ -78,24 +78,29 @@ def fields_arg(value: str) -> list[str]:
     return names
 
 
+def _scalars(value: object) -> list:
+    if isinstance(value, list):
+        return [leaf for item in value for leaf in _scalars(item)]
+    return [value]
+
+
+def _count_keys(value: object) -> set[str]:
+    """The distinct keys one record counts under; a set so a repeated item counts once."""
+    keys = set()
+    for leaf in _scalars(value):
+        if leaf in (None, ""):
+            continue
+        keys.add(leaf if isinstance(leaf, str) else json.dumps(leaf))
+    return keys or {"(none)"}
+
+
 def _print_counts(entries: list[dict], names: list[str], as_json: bool) -> int:
     if len(names) != 1:
         print(f"docket: --count-by takes one field, got {len(names)}", file=sys.stderr)
         return 2
     counts: dict[str, int] = {}
     for e in entries:
-        value = e.get(names[0])
-        items = value if isinstance(value, list) else [value]
-        # A set, so a list that repeats an item still counts the record once.
-        keys = {
-            "(none)"
-            if item in (None, "", [])
-            else item
-            if isinstance(item, str)
-            else json.dumps(item)
-            for item in items
-        } or {"(none)"}
-        for key in keys:
+        for key in _count_keys(e.get(names[0])):
             counts[key] = counts.get(key, 0) + 1
     ordered = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
     if as_json:
