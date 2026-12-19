@@ -125,7 +125,7 @@ def _add_filter_args(p: argparse.ArgumentParser) -> None:
     p.add_argument(
         "--state", choices=tuple(sorted({state for values in STATES.values() for state in values}))
     )
-    p.add_argument("--find", help="match question or answer text")
+    p.add_argument("--find", help="match record text or a decision's choice")
     p.add_argument("--where", metavar="QUERY", help="filter with the query language")
 
 

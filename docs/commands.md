@@ -119,17 +119,22 @@ Resolve a `conflicted` question. ID must be a current answer to it; every other 
 | `--superseded` | Include records a later one retired |
 | `--oneline` | One line per record |
 | `--json` | Print records as a bare JSON array; see [JSON shapes](#json-shapes) |
+| `--count` | Print how many records match, as one integer; with `--json`, `{"count": N}` |
+| `--count-by FIELD` | Print `value<TAB>count` lines, most common first. A list field such as `scope` or `supports` counts each item once per record, and a record without the field counts as `(none)`. With `--json`, an object of value to count. |
 | `--fields CSV` | With `--json`, keep only the named fields, such as `id,kind,state,text`. An unknown name is an error that lists the valid ones. |
 | `--legacy` | With `--json`, keep the `legacy` audit field a schema 1 migration left on a record. Omitted by default. |
 | `--plain`, `--pretty` | Force colour off or on |
 
-`docket show ID`
+`docket show ID [ID ...]`
 
 | Flag | Effect |
 |---|---|
-| `--json` | Print every field except `legacy` |
+| `--json` | Print every field except `legacy`. One ID prints one bare object; several print an array in argument order. |
+| `--fields CSV` | With `--json`, keep only the named record fields, as in `list`. Without `--json` it is an error. |
 | `--legacy` | With `--json`, keep `legacy` |
 | `--at ID` | Show the record as history stood at that record |
+
+An unknown ID goes to stderr and the exit code is 1, but the known IDs still print.
 
 `docket graph`
 
@@ -213,6 +218,10 @@ The projection adds derived fields. They are never stored in the ledger.
 | `author:A`, `branch:B` | the author or the branch contains the value |
 | `was:ID` | the record carried ID before a migration: its `migrated_from` or its schema 1 `legacy.source_id` is ID. Matches exactly, and a merge across the migration can leave two records with one old ID |
 | `after:D`, `before:D` | the record's UTC date is on or after D, or before D; D is `YYYY-MM-DD` |
+| `cites:ID` | the record leans on ID through `supports`, `depends_on` or `answers` |
+| `supports:ID`, `depends:ID`, `answers:ID`, `supersedes:ID` | the record names ID in that one link field |
+| `is:cited` | a current record leans on this one through `supports`, `depends_on` or `answers` |
+| `is:orphan` | the record links to nothing and nothing links to it, counting all four link fields including `supersedes` |
 
 - Spaces separate terms. Double quotes hold spaces: `author:"a teammate"`.
 - A quoted term is always text: `"d12:"` searches for the characters `d12:`.

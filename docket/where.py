@@ -241,7 +241,7 @@ def cited_ids(
 
 
 def link_sets(
-    entries: list[Mapping[str, Any]], query: Query
+    entries: Iterable[Mapping[str, Any]], query: Query
 ) -> tuple[frozenset[str], frozenset[str]]:
     """(cited, linked) for Query.matches: ids leaned on, and ids linked through any field.
 
