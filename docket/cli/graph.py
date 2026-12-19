@@ -91,22 +91,22 @@ def _blocked_text(info: dict) -> str:
 
 def _graph_entries(
     args: argparse.Namespace, query: where.Query
-) -> tuple[list[dict], frozenset[str]]:
-    """Entries for `graph`, including retired ones, and the ids cited by any record.
+) -> tuple[list[dict], tuple[frozenset[str], frozenset[str]]]:
+    """Entries for `graph`, including retired ones, and where.link_sets() of them.
 
     Unlike cmd_list, retired entries stay in, or the edges a later entry drew
     to them would dangle. The cited ids come from the whole ledger, before
     --state, --kind and --find narrow it.
     """
     entries = project(read(env.ledger_path()), validated=True)
-    cited = where.cited_ids(entries) if query.needs_links else frozenset()
+    links = where.link_sets(entries, query)
     if args.state:
         entries = [e for e in entries if e.get("state") == args.state]
     if args.find:
         entries = [e for e in entries if _match(e, args.find)]
     if getattr(args, "kind", None):
         entries = [e for e in entries if e.get("kind") == args.kind]
-    return entries, cited
+    return entries, links
 
 
 def _graph_viewer_path() -> Path:
@@ -516,11 +516,11 @@ def cmd_graph(args: argparse.Namespace) -> int:
         print("docket: --interactive requires terminal stdin and stdout", file=sys.stderr)
         return 1
 
-    entries, cited = _graph_entries(args, query)
+    entries, links = _graph_entries(args, query)
     if not entries:
         print("docket: nothing recorded")
         return 0
-    shown = [e for e in entries if query.matches(e, cited)]
+    shown = [e for e in entries if query.matches(e, *links)]
 
     viewer = _graph_viewer_path()
     auto = _graph_is_tty() and not no_interactive and not plain and style is None

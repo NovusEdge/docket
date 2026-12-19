@@ -117,7 +117,7 @@ def cmd_list(args: argparse.Namespace) -> int:
         return 2
     query = where.parse(getattr(args, "where", None) or "")
     entries = project(read(env.ledger_path()), validated=True)
-    cited = where.cited_ids(entries) if query.needs_links else frozenset()
+    links = where.link_sets(entries, query)
     if not args.superseded and not query.wants_retired:
         entries = [e for e in entries if not e.get("retired_by")]
     if args.state:
@@ -126,7 +126,7 @@ def cmd_list(args: argparse.Namespace) -> int:
         entries = [e for e in entries if e.get("kind") == args.kind]
     if args.find:
         entries = [e for e in entries if _match(e, args.find)]
-    entries = [e for e in entries if query.matches(e, cited)]
+    entries = [e for e in entries if query.matches(e, *links)]
     if args.count:
         print(json.dumps({"count": len(entries)}) if args.json else len(entries))
         return 0
@@ -358,9 +358,9 @@ def cmd_filter_ids(args: argparse.Namespace) -> int:
         parts = parts[1:]
     query = where.parse(" ".join(parts))
     entries = project(read(env.ledger_path()), validated=True)
-    cited = where.cited_ids(entries) if query.needs_links else frozenset()
+    links = where.link_sets(entries, query)
     for e in entries:
-        if query.matches(e, cited):
+        if query.matches(e, *links):
             print(e["id"])
     return 0
 

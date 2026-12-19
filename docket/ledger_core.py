@@ -23,6 +23,8 @@ RETIREMENT_KIND = "retirement"
 RETIREMENT_RE = re.compile(r"([cdq](?:0|[1-9][0-9]*))\.x([1-9][0-9]*)")
 # The record fields that point at other records. supports holds a list of lists.
 LINK_FIELDS = ("supports", "depends_on", "supersedes", "answers")
+# The link fields that lean on a record; supersedes replaces one instead.
+LEAN_FIELDS = ("supports", "depends_on", "answers")
 
 
 class LedgerError(ValueError):

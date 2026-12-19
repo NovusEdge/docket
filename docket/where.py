@@ -18,7 +18,7 @@ from docket import support
 from docket.config import DEFAULTS
 from docket.context_model import _list, _normalize_path, scope_strength
 from docket.ledger import KINDS, STATES
-from docket.ledger_core import LINK_FIELDS
+from docket.ledger_core import LEAN_FIELDS, LINK_FIELDS
 
 FIELDS = (
     "after",
@@ -38,7 +38,7 @@ FIELDS = (
 )
 # The query name of each relation term, mapped to the record fields it reads.
 _RELATIONS = {
-    "cites": LINK_FIELDS,
+    "cites": LEAN_FIELDS,
     "supports": ("supports",),
     "depends": ("depends_on",),
     "answers": ("answers",),
@@ -98,11 +98,16 @@ class Query:
     def needs_links(self) -> bool:
         return any(t.field == "is" and t.value in ("cited", "orphan") for t in self.terms)
 
-    def matches(self, entry: Mapping[str, Any], cited: frozenset[str] = frozenset()) -> bool:
-        """`cited` is cited_ids() of every record; is:cited and is:orphan read it."""
+    def matches(
+        self,
+        entry: Mapping[str, Any],
+        cited: frozenset[str] = frozenset(),
+        linked: frozenset[str] = frozenset(),
+    ) -> bool:
+        """`cited` and `linked` come from link_sets(); is:cited and is:orphan read them."""
         groups: dict[str, bool] = {}
         for term in self.terms:
-            hit = _hit(term, entry, cited)
+            hit = _hit(term, entry, cited, linked)
             if term.negated:
                 if hit:
                     return False
@@ -223,12 +228,33 @@ def _linked(entry: Mapping[str, Any], fields: tuple[str, ...]) -> set[str]:
     return {i.lower() for field in fields for i in _ids_in(entry.get(field))}
 
 
-def cited_ids(entries: Iterable[Mapping[str, Any]]) -> frozenset[str]:
-    """The ids that current records link to; a retired record's links no longer count."""
-    return frozenset(i for e in entries if not e.get("retired_by") for i in _linked(e, LINK_FIELDS))
+def cited_ids(
+    entries: Iterable[Mapping[str, Any]], fields: tuple[str, ...] = LEAN_FIELDS
+) -> frozenset[str]:
+    """The ids that current records link to through `fields`.
+
+    A retired record's own links no longer count. The default is the fields
+    that lean on a record: a successor's supersedes link does not make the
+    record it replaced cited.
+    """
+    return frozenset(i for e in entries if not e.get("retired_by") for i in _linked(e, fields))
 
 
-def _hit(term: Term, entry: Mapping[str, Any], cited: frozenset[str]) -> bool:
+def link_sets(
+    entries: list[Mapping[str, Any]], query: Query
+) -> tuple[frozenset[str], frozenset[str]]:
+    """(cited, linked) for Query.matches: ids leaned on, and ids linked through any field.
+
+    Take `entries` before --state, --kind and --find narrow them.
+    """
+    if not query.needs_links:
+        return frozenset(), frozenset()
+    return cited_ids(entries), cited_ids(entries, LINK_FIELDS)
+
+
+def _hit(
+    term: Term, entry: Mapping[str, Any], cited: frozenset[str], linked: frozenset[str]
+) -> bool:
     field, value = term.field, term.value
     if not field:
         return any(value in str(entry.get(key) or "").lower() for key in _TEXT_KEYS)
@@ -240,7 +266,7 @@ def _hit(term: Term, entry: Mapping[str, Any], cited: frozenset[str]) -> bool:
     if field in ("author", "branch"):
         return value in str(entry.get(field) or "").lower()
     if field == "is":
-        return _is(value, entry, cited)
+        return _is(value, entry, cited, linked)
     if field in _RELATIONS:
         return value in _linked(entry, _RELATIONS[field])
     if field == "scope":
@@ -252,11 +278,14 @@ def _hit(term: Term, entry: Mapping[str, Any], cited: frozenset[str]) -> bool:
     return day >= limit if field == "after" else day < limit
 
 
-def _is(value: str, entry: Mapping[str, Any], cited: frozenset[str]) -> bool:
+def _is(
+    value: str, entry: Mapping[str, Any], cited: frozenset[str], linked: frozenset[str]
+) -> bool:
+    ident = str(entry.get("id") or "").lower()
     if value == "cited":
-        return str(entry.get("id") or "").lower() in cited
+        return ident in cited
     if value == "orphan":
-        return not _linked(entry, LINK_FIELDS) and not _is("cited", entry, cited)
+        return not _linked(entry, LINK_FIELDS) and ident not in linked
     if value in ("flagged", "unsupported"):
         return support.surfaced(entry, value)
     if value == "pinned":
@@ -313,6 +342,7 @@ __all__ = [
     "Term",
     "WhereError",
     "cited_ids",
+    "link_sets",
     "old_ids",
     "parse",
 ]

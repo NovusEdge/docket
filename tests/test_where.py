@@ -291,7 +291,6 @@ class RelationTermTests(unittest.TestCase):
         cases = [
             ("cites:d3", {"depends_on": ["d3"]}),
             ("cites:d3", {"answers": ["d3"]}),
-            ("cites:d3", {"supersedes": "d3"}),
             ("cites:d3", {"supports": [["c1"], ["d3"]]}),
             ("supports:d3", {"supports": [["c1"], ["c2", "d3"]]}),
             ("depends:d3", {"depends_on": ["c1", "d3"]}),
@@ -306,6 +305,10 @@ class RelationTermTests(unittest.TestCase):
     def test_a_relation_names_only_its_own_field(self):
         self.assertFalse(hit("depends:d3", supersedes=["d3"]))
         self.assertFalse(hit("supports:d3", depends_on=["d3"]))
+
+    def test_cites_leans_but_does_not_count_supersedes(self):
+        self.assertFalse(hit("cites:d3", supersedes=["d3"]))
+        self.assertTrue(hit("supersedes:d3", supersedes=["d3"]))
 
     def test_the_id_ignores_case(self):
         self.assertTrue(hit("cites:D3", depends_on=["d3"]))
@@ -335,22 +338,40 @@ class RelationTermTests(unittest.TestCase):
         self.assertFalse(query.matches(target, where.cited_ids([target, gone])))
         self.assertFalse(query.matches(target))
 
-    def test_cited_ids_reads_every_link_field(self):
+    def test_cited_ids_reads_the_leaning_fields_only(self):
         records = [
             entry(id="d5", supports=[["c1", "c2"]], depends_on="c3", supersedes=["d1"]),
             entry(id="d6", answers=["q1"]),
         ]
-        self.assertEqual(where.cited_ids(records), frozenset({"c1", "c2", "c3", "d1", "q1"}))
+        self.assertEqual(where.cited_ids(records), frozenset({"c1", "c2", "c3", "q1"}))
+        self.assertIn("d1", where.cited_ids(records, where.LINK_FIELDS))
 
-    def test_is_orphan_links_to_nothing_and_is_not_cited(self):
+    def test_a_superseded_record_is_neither_cited_nor_orphan(self):
+        old = entry(id="d1", kind="decision", retired_by="d2")
+        new = entry(id="d2", kind="decision", supersedes=["d1"])
+        records = [old, new]
+        cited, linked = where.link_sets(records, where.parse("is:cited"))
+        self.assertFalse(where.parse("is:cited").matches(old, cited, linked))
+        self.assertFalse(where.parse("cites:d1").matches(new, cited, linked))
+        self.assertFalse(where.parse("is:orphan").matches(old, cited, linked))
+        self.assertFalse(where.parse("is:orphan").matches(new, cited, linked))
+
+    def test_a_retired_record_a_current_decision_supports_is_cited(self):
+        old = entry(id="c1", retired_by="c2")
+        new = entry(id="d1", kind="decision", supports=[["c1"]])
+        query = where.parse("is:retired is:cited")
+        cited, linked = where.link_sets([old, new], query)
+        self.assertTrue(query.matches(old, cited, linked))
+
+    def test_is_orphan_links_to_nothing_and_is_not_linked(self):
         lone = entry(id="c1")
         links_out = entry(id="d2", kind="decision", depends_on=["c9"])
-        cited = frozenset({"c1"})
+        linked = frozenset({"c1"})
         query = where.parse("is:orphan")
-        self.assertTrue(query.matches(lone, frozenset()))
-        self.assertFalse(query.matches(lone, cited))
-        self.assertFalse(query.matches(links_out, frozenset()))
-        self.assertTrue(where.parse("-is:orphan").matches(links_out, frozenset()))
+        self.assertTrue(query.matches(lone))
+        self.assertFalse(query.matches(lone, frozenset(), linked))
+        self.assertFalse(query.matches(links_out))
+        self.assertTrue(where.parse("-is:orphan").matches(links_out))
 
     def test_needs_links(self):
         for text in ("is:cited", "is:orphan", "-is:orphan", "kind:claim is:cited"):
