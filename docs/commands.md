@@ -221,7 +221,7 @@ The projection adds derived fields. They are never stored in the ledger.
 | `cites:ID` | the record leans on ID through `supports`, `depends_on` or `answers` |
 | `supports:ID`, `depends:ID`, `answers:ID`, `supersedes:ID` | the record names ID in that one link field |
 | `is:cited` | a current record leans on this one through `supports`, `depends_on` or `answers` |
-| `is:orphan` | the record links to nothing and nothing links to it, counting all four link fields including `supersedes` |
+| `is:orphan` | the record links to nothing and no current record links to it (a retired record's links are ignored), counting all four link fields including `supersedes` |
 
 - Spaces separate terms. Double quotes hold spaces: `author:"a teammate"`.
 - A quoted term is always text: `"d12:"` searches for the characters `d12:`.

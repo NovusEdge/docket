@@ -101,8 +101,8 @@ class Query:
     def matches(
         self,
         entry: Mapping[str, Any],
-        cited: frozenset[str] = frozenset(),
-        linked: frozenset[str] = frozenset(),
+        cited: frozenset[str],
+        linked: frozenset[str],
     ) -> bool:
         """`cited` and `linked` come from link_sets(); is:cited and is:orphan read them."""
         groups: dict[str, bool] = {}

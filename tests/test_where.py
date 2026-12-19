@@ -36,8 +36,11 @@ def entry(**fields):
     return record
 
 
+NO_LINKS = (frozenset(), frozenset())
+
+
 def hit(query, **fields):
-    return where.parse(query).matches(entry(**fields))
+    return where.parse(query).matches(entry(**fields), *NO_LINKS)
 
 
 class WasTermTests(unittest.TestCase):
@@ -62,9 +65,11 @@ class WasTermTests(unittest.TestCase):
         first = entry(id="c1", migrated_from="c3", branch="a")
         second = entry(id="c2", migrated_from="c3", branch="b")
         both = where.parse("was:c3")
-        self.assertTrue(both.matches(first) and both.matches(second))
+        self.assertTrue(both.matches(first, *NO_LINKS) and both.matches(second, *NO_LINKS))
         narrowed = where.parse("was:c3 branch:b")
-        self.assertEqual([e["id"] for e in (first, second) if narrowed.matches(e)], ["c2"])
+        self.assertEqual(
+            [e["id"] for e in (first, second) if narrowed.matches(e, *NO_LINKS)], ["c2"]
+        )
 
     def test_repeated_was_terms_or_and_a_dash_negates(self):
         self.assertTrue(hit("was:c3 was:d4", migrated_from="d4"))
@@ -107,8 +112,8 @@ class TextTermTests(unittest.TestCase):
     def test_a_colon_inside_a_quoted_term_stays_text(self):
         query = where.parse('"d12:"')
         self.assertFalse(query.has_fields)
-        self.assertTrue(query.matches(entry(text="see d12: the cache")))
-        self.assertFalse(query.matches(entry(text="see d12 the cache")))
+        self.assertTrue(query.matches(entry(text="see d12: the cache"), *NO_LINKS))
+        self.assertFalse(query.matches(entry(text="see d12 the cache"), *NO_LINKS))
 
     def test_case_is_ignored(self):
         self.assertTrue(hit("REDIS", text="redis"))
@@ -126,9 +131,9 @@ class FieldTermTests(unittest.TestCase):
 
     def test_repeats_of_one_field_or_each_other(self):
         query = where.parse("kind:claim kind:decision")
-        self.assertTrue(query.matches(entry(kind="claim")))
-        self.assertTrue(query.matches(entry(kind="decision")))
-        self.assertFalse(query.matches(entry(kind="question")))
+        self.assertTrue(query.matches(entry(kind="claim"), *NO_LINKS))
+        self.assertTrue(query.matches(entry(kind="decision"), *NO_LINKS))
+        self.assertFalse(query.matches(entry(kind="question"), *NO_LINKS))
 
     def test_different_fields_and_each_other(self):
         self.assertTrue(hit("kind:decision author:bob", kind="decision", author="bob"))
@@ -226,7 +231,7 @@ class BlockedTests(unittest.TestCase):
         self.assertEqual(by_id["d3"]["blocked_by"], ["d3"])
         self.assertEqual(by_id["d4"]["blocked_by"], ["d4"])
         query = where.parse("is:blocked")
-        self.assertEqual([item["id"] for item in entries if query.matches(item)], ["d2"])
+        self.assertEqual([item["id"] for item in entries if query.matches(item, *NO_LINKS)], ["d2"])
 
 
 class UnbuiltTests(unittest.TestCase):
@@ -234,8 +239,8 @@ class UnbuiltTests(unittest.TestCase):
         built = {"kind": "decision", "id": "d1", "state": "adopted", "applicable": False}
         unbuilt = {"kind": "decision", "id": "d2", "state": "adopted", "built": False}
         query = where.parse("is:unbuilt")
-        self.assertEqual([e["id"] for e in (built, unbuilt) if query.matches(e)], ["d2"])
-        self.assertFalse(where.parse("is:blocked").matches(unbuilt))
+        self.assertEqual([e["id"] for e in (built, unbuilt) if query.matches(e, *NO_LINKS)], ["d2"])
+        self.assertFalse(where.parse("is:blocked").matches(unbuilt, *NO_LINKS))
 
 
 class ErrorTests(unittest.TestCase):
@@ -334,9 +339,9 @@ class RelationTermTests(unittest.TestCase):
         live = entry(id="d2", kind="decision", depends_on=["d1"])
         gone = entry(id="d3", kind="decision", depends_on=["d1"], retired_by="d4")
         query = where.parse("is:cited")
-        self.assertTrue(query.matches(target, where.cited_ids([target, live])))
-        self.assertFalse(query.matches(target, where.cited_ids([target, gone])))
-        self.assertFalse(query.matches(target))
+        self.assertTrue(query.matches(target, where.cited_ids([target, live]), frozenset()))
+        self.assertFalse(query.matches(target, where.cited_ids([target, gone]), frozenset()))
+        self.assertFalse(query.matches(target, *NO_LINKS))
 
     def test_cited_ids_reads_the_leaning_fields_only(self):
         records = [
@@ -368,10 +373,10 @@ class RelationTermTests(unittest.TestCase):
         links_out = entry(id="d2", kind="decision", depends_on=["c9"])
         linked = frozenset({"c1"})
         query = where.parse("is:orphan")
-        self.assertTrue(query.matches(lone))
+        self.assertTrue(query.matches(lone, *NO_LINKS))
         self.assertFalse(query.matches(lone, frozenset(), linked))
-        self.assertFalse(query.matches(links_out))
-        self.assertTrue(where.parse("-is:orphan").matches(links_out))
+        self.assertFalse(query.matches(links_out, *NO_LINKS))
+        self.assertTrue(where.parse("-is:orphan").matches(links_out, *NO_LINKS))
 
     def test_needs_links(self):
         for text in ("is:cited", "is:orphan", "-is:orphan", "kind:claim is:cited"):

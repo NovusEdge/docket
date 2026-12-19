@@ -1969,6 +1969,33 @@ class ListWhereRelationTests(unittest.TestCase):
             ids = run(root, "_filter-ids", "--", "cites:c1")
             self.assertEqual(ids.stdout.split(), ["d1"])
 
+    def test_export_and_graph_find_cited_before_narrowing_by_kind(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            run(root, "claim", "The first premise holds", "--state", "accepted", "--scope", ".")
+            run(
+                root, "decision", "Pick the first option", "--choice", "A", "--cost", "none",
+                "--scope", ".", "--depends-on", "c1",
+            )  # fmt: skip
+            exported = run(
+                root,
+                *("export", "--format", "mermaid", "--kind", "claim"),
+                *("--where", "is:cited", "--include-orphans"),
+            )
+            self.assertIn("c1", exported.stdout)
+            graphed = run(root, "graph", "--plain", "--kind", "claim", "--where", "is:cited")
+            self.assertIn("c1", graphed.stdout)
+            none = run(root, "graph", "--plain", "--kind", "claim", "--where", "is:orphan")
+            self.assertNotIn("c1", none.stdout)
+
+    def test_count_refuses_fields(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for flag in ("--count", "--count-by"):
+                extra = ["kind"] if flag == "--count-by" else []
+                result = run(Path(tmp), "list", "--json", "--fields", "id", flag, *extra)
+                self.assertEqual(result.returncode, 2, flag)
+                self.assertIn("--fields", result.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

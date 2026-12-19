@@ -115,6 +115,9 @@ def cmd_list(args: argparse.Namespace) -> int:
     if args.fields and not args.json:
         print("docket: --fields needs --json", file=sys.stderr)
         return 2
+    if args.fields and (args.count or args.count_by):
+        print("docket: --fields does not apply to --count or --count-by", file=sys.stderr)
+        return 2
     query = where.parse(getattr(args, "where", None) or "")
     entries = project(read(env.ledger_path()), validated=True)
     links = where.link_sets(entries, query)
@@ -243,8 +246,6 @@ def cmd_show(args: argparse.Namespace) -> int:
 
 def _report_unknown(ident: str, entries: list[dict]) -> None:
     print(f"docket: no entry {ident}", file=sys.stderr)
-    # A current id never reaches this branch, so an old id that is also a
-    # new id resolves above and stays silent.
     if any(ident in where.old_ids(item) for item in entries):
         print(
             f"docket: {ident} was renumbered by a migration; "
