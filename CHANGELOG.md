@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-19
+
 ### Added
 
 - `docket retire ID --reason TEXT` takes a record out of the current view without superseding it. Citers through `supports` or `depends_on` are flagged `because: retired`.
@@ -879,7 +881,8 @@ the breaking-change notes before upgrading.
 
 Versions before 0.6.1 carry no git tag. Their history is in the commit log.
 
-[Unreleased]: https://github.com/NovusEdge/docket/compare/v0.33.0...HEAD
+[Unreleased]: https://github.com/NovusEdge/docket/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/NovusEdge/docket/compare/v0.33.0...v1.0.0
 [0.33.0]: https://github.com/NovusEdge/docket/compare/v0.32.1...v0.33.0
 [0.32.1]: https://github.com/NovusEdge/docket/compare/v0.32.0...v0.32.1
 [0.32.0]: https://github.com/NovusEdge/docket/compare/v0.31.2...v0.32.0
