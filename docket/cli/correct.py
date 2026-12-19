@@ -97,9 +97,7 @@ def cmd_correct(args: argparse.Namespace) -> int:
                 args.id,
                 fields,
                 reason=args.reason,
-                author=env.resolved_author(),
-                session=env.session_id(),
-                branch=env.branch(env.project_root()),
+                **env.provenance(),
             ),
         )
     except (LedgerError, OSError) as exc:

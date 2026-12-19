@@ -17,9 +17,7 @@ def cmd_feature_brief(args) -> int:
         feature = feature_project.resolve(current, args.name)
     else:
         branch = env.branch(root)
-        open_now = [f for f in current if f["state"] not in features.TERMINAL_STATES]
-        on_branch = [f for f in open_now if f["branch"] == branch] if branch else []
-        candidates = on_branch or open_now
+        candidates = feature_project.open_candidates(current, branch)
         if not candidates:
             print(
                 "docket: no active feature; name one or run 'docket feature start'",
@@ -29,14 +27,7 @@ def cmd_feature_brief(args) -> int:
         feature = candidates[-1]
 
     entries = ledger.project(ledger.read(env.ledger_path()), validated=True)
-    files = feature_brief.expand(root, feature["paths"])
-    attached = feature_brief.attach(
-        entries,
-        files,
-        include=feature["include"],
-        exclude=feature["exclude"],
-        keys=feature["keys"],
-    )
+    attached = feature_brief.attach_feature(entries, root, feature)
     # Standalone brief takes the whole budget. budget_share is the slice the
     # briefing header gets, where the record selection needs the rest.
     settings, _ = config.load(path.parent)

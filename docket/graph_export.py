@@ -251,6 +251,9 @@ def _dot_label(entry: Mapping[str, Any], detail: int) -> str:
     return "\\n".join([ident, *(_dot_quote(line) for line in wrapped)])
 
 
+# jscpd:ignore-start
+# The CLI calls to_dot and to_mermaid interchangeably, so their keyword
+# interfaces must stay identical; a shared signature type would hide that.
 def to_dot(
     entries: list[dict[str, Any]],
     *,
@@ -262,6 +265,7 @@ def to_dot(
     hops: int = 2,
     orphans: bool = False,
 ) -> str:
+    # jscpd:ignore-end
     """A graphviz digraph of the relations between these records.
 
     `group` boxes records by "kind" or "scope"; `focus` keeps the record and

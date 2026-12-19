@@ -114,22 +114,13 @@ def _feature_block(root, entries=None) -> str:
             return _no_feature_hint()
         current = feature_project.project(features.read(path))
         branch = env.branch(root)
-        open_now = [f for f in current if f["state"] not in features.TERMINAL_STATES]
-        on_branch = [f for f in open_now if f["branch"] == branch] if branch else []
-        candidates = on_branch or open_now
+        candidates = feature_project.open_candidates(current, branch)
         if not candidates:
             return _no_feature_hint()
         feature = candidates[-1]
         if entries is None:
             entries = project(read(env.ledger_path()), validated=True)
-        files = feature_brief.expand(root, feature["paths"])
-        attached = feature_brief.attach(
-            entries,
-            files,
-            include=feature["include"],
-            exclude=feature["exclude"],
-            keys=feature["keys"],
-        )
+        attached = feature_brief.attach_feature(entries, root, feature)
         blockers = feature_brief.blocking(attached)
         if blockers:
             feature = dict(feature, state="blocked")

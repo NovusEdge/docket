@@ -15,9 +15,7 @@ def cmd_review(args: argparse.Namespace) -> int:
             reviews.make(
                 args.id,
                 note=args.note,
-                author=env.resolved_author(),
-                session=env.session_id(),
-                branch=env.branch(env.project_root()),
+                **env.provenance(),
             ),
         )
     except (LedgerError, OSError) as exc:

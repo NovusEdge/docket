@@ -19,9 +19,7 @@ def cmd_resolve(args: argparse.Namespace) -> int:
                 args.question,
                 args.keep,
                 None,
-                author=env.resolved_author(),
-                session=env.session_id(),
-                branch=env.branch(env.project_root()),
+                **env.provenance(),
             ),
         )
         after = project(read(path), validated=True)

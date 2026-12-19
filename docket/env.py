@@ -86,6 +86,11 @@ def branch(root: Path) -> str:
         return ""
 
 
+def provenance() -> dict[str, str]:
+    """The author, session and branch a ledger line is written under."""
+    return {"author": resolved_author(), "session": session_id(), "branch": branch(project_root())}
+
+
 def project_root(start: Path | None = None) -> Path:
     """The directory a project-local ledger belongs to.
 

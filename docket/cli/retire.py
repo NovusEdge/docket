@@ -17,9 +17,7 @@ def cmd_retire(args: argparse.Namespace) -> int:
             retirements.make(
                 args.id,
                 args.reason,
-                author=env.resolved_author(),
-                session=env.session_id(),
-                branch=env.branch(env.project_root()),
+                **env.provenance(),
             ),
         )
         citers = retirements.owing_review(project(read(path), validated=True), args.id)

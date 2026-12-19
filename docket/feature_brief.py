@@ -135,6 +135,19 @@ def attach(
     return sorted(attached, key=order)
 
 
+def attach_feature(
+    entries: list[dict[str, Any]], root: Path, feature: dict[str, Any]
+) -> list[dict[str, Any]]:
+    """attach() for the files a feature's paths expand to, under its include, exclude and keys."""
+    return attach(
+        entries,
+        expand(root, feature["paths"]),
+        include=feature["include"],
+        exclude=feature["exclude"],
+        keys=feature["keys"],
+    )
+
+
 def render(feature: dict[str, Any], attached: list[dict[str, Any]], *, limit_chars: int) -> str:
     """The feature header and the records governing it, strongest first.
 

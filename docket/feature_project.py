@@ -140,6 +140,13 @@ def resolve(features_list: list[dict[str, Any]], name: str) -> dict[str, Any]:
     raise _error(name, "no such feature")
 
 
+def open_candidates(features_list: list[dict[str, Any]], branch: str) -> list[dict[str, Any]]:
+    """The open features on ``branch``, or every open feature when none is on it."""
+    open_now = [f for f in features_list if f["state"] not in TERMINAL_STATES]
+    on_branch = [f for f in open_now if f["branch"] == branch] if branch else []
+    return on_branch or open_now
+
+
 def remap_changes(
     current: list[dict[str, Any]],
     mapping: dict[str, str] | None = None,
@@ -169,4 +176,4 @@ def remap_changes(
     return changes
 
 
-__all__ = ["duplicate_ids", "project", "remap_changes", "resolve"]
+__all__ = ["duplicate_ids", "open_candidates", "project", "remap_changes", "resolve"]

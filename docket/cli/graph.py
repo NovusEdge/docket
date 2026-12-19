@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import textwrap
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -239,6 +240,37 @@ def _forest_children(
     return children
 
 
+def _connector(glyphs: dict, ancestor_last: list[bool]) -> str:
+    prefix = "".join(("   " if last else glyphs["vert"] + "  ") for last in ancestor_last[:-1])
+    if ancestor_last:
+        prefix += glyphs["elbow"] if ancestor_last[-1] else glyphs["tee"]
+    return prefix
+
+
+def _walk_forest(
+    nodes: dict[str, dict],
+    roots: list[str],
+    children: dict[str, list[str]],
+    glyphs: dict,
+    at: dict[str, int],
+    emit: Callable[[list[str], dict, str, list[bool]], None],
+) -> list[str]:
+    """Lines for the forest, ``emit`` adding each node's own before its children's."""
+    lines: list[str] = []
+
+    def walk(eid: str, ancestor_last: list[bool]) -> None:
+        emit(lines, nodes[eid], _connector(glyphs, ancestor_last), ancestor_last)
+        kids = sorted(children.get(eid, []), key=lambda kid: at[kid])
+        for i, kid in enumerate(kids):
+            walk(kid, ancestor_last + [i == len(kids) - 1])
+
+    # A root has no parent, so it carries no connector. Passing a depth here
+    # drew every root as a child of something invisible.
+    for r in roots:
+        walk(r, [])
+    return lines
+
+
 def _forest_lines(
     nodes: dict[str, dict],
     roots: list[str],
@@ -248,13 +280,7 @@ def _forest_lines(
     width: int,
     at: dict[str, int],
 ) -> list[str]:
-    lines: list[str] = []
-
-    def walk(eid: str, ancestor_last: list[bool]) -> None:
-        info = nodes[eid]
-        prefix = "".join(("   " if last else glyphs["vert"] + "  ") for last in ancestor_last[:-1])
-        if ancestor_last:
-            prefix += glyphs["elbow"] if ancestor_last[-1] else glyphs["tee"]
+    def emit(lines: list[str], info: dict, prefix: str, ancestor_last: list[bool]) -> None:
         label, label_width = _label(info, glyphs, use_color)
 
         extras = info["supports"][1:]
@@ -285,15 +311,7 @@ def _forest_lines(
         for extra_line in wrapped_lines[1:]:
             lines.append(cont_prefix + " " * label_width + " " + extra_line)
 
-        kids = sorted(children.get(eid, []), key=lambda kid: at[kid])
-        for i, kid in enumerate(kids):
-            walk(kid, ancestor_last + [i == len(kids) - 1])
-
-    # A root has no parent, so it carries no connector. Passing a depth here
-    # drew every root as a child of something invisible.
-    for r in roots:
-        walk(r, [])
-    return lines
+    return _walk_forest(nodes, roots, children, glyphs, at, emit)
 
 
 def _compact_lines(
@@ -304,13 +322,7 @@ def _compact_lines(
     use_color: bool,
     at: dict[str, int],
 ) -> list[str]:
-    lines: list[str] = []
-
-    def walk(eid: str, ancestor_last: list[bool]) -> None:
-        info = nodes[eid]
-        prefix = "".join(("   " if last else glyphs["vert"] + "  ") for last in ancestor_last[:-1])
-        if ancestor_last:
-            prefix += glyphs["elbow"] if ancestor_last[-1] else glyphs["tee"]
+    def emit(lines: list[str], info: dict, prefix: str, ancestor_last: list[bool]) -> None:
         label, _ = _label(info, glyphs, use_color)
         retired = (
             f"  {_c(_DIM, glyphs['retired'] + ' retired by ' + info['retired_by'], use_color)}"
@@ -319,13 +331,8 @@ def _compact_lines(
         )
         blocked = f"  {_blocked_text(info)}" if _blocked_text(info) else ""
         lines.append(f"{prefix}{label} {info['question']}{retired}{blocked}")
-        kids = sorted(children.get(eid, []), key=lambda kid: at[kid])
-        for i, kid in enumerate(kids):
-            walk(kid, ancestor_last + [i == len(kids) - 1])
 
-    for r in roots:
-        walk(r, [])
-    return lines
+    return _walk_forest(nodes, roots, children, glyphs, at, emit)
 
 
 def _find_or_alloc(columns: list[str | None], label: str) -> int:
